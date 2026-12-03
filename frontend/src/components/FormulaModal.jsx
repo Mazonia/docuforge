@@ -2,8 +2,13 @@ import React, { useState } from "react";
 import { Calculator, X, Check, ArrowRight, Sparkles, RefreshCw, AlertCircle } from "lucide-react";
 import { useToast } from "./ToastProvider";
 
-export default function FormulaModal({
-  isOpen,
+// Hooks live in the body, which only mounts while open, so the hook order stays stable.
+export default function FormulaModal(props) {
+  if (!props.isOpen) return null;
+  return <FormulaModalBody {...props} />;
+}
+
+function FormulaModalBody({
   onClose,
   placeholders,
   currentReplacements,
@@ -11,7 +16,6 @@ export default function FormulaModal({
   hasCalculatedOnce,
 }) {
   const { addToast } = useToast();
-  if (!isOpen) return null;
 
   // Filter numeric or formula-relevant fields
   const numFields = (placeholders || []).filter((p) => {

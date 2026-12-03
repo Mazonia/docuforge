@@ -14,11 +14,159 @@ import {
   ChevronRight,
   AlertTriangle,
   BookmarkCheck,
-  PlusCircle
+  PlusCircle,
+  PenLine,
+  Image as ImageIcon
 } from 'lucide-react';
+import { isBrowserTemplate, renderPreviewInBrowser } from '../docxEngine';
+
+// Legacy fallback for the static demo descriptor (no real .docx available).
+function sampleParagraphElements(template, replacements = {}, signatureDataUrl = null) {
+  const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return (template.sample_paragraphs || []).map(p => {
+    let html = esc(p.text);
+    for (const [k, v] of Object.entries(replacements)) {
+      if (/signature|stamp/i.test(k) && signatureDataUrl?.startsWith('data:image/')) {
+        html = html.split(esc(k)).join(`<img src="${esc(signatureDataUrl)}" class="inline-block h-8 max-w-[140px] border-b border-dashed border-teal-500 align-middle my-1" />`);
+      } else if (v) {
+        html = html.split(esc(k)).join(`<span class="doc-filled">${esc(v)}</span>`);
+      }
+    }
+    html = html.replace(/\[([^[\]\n\r<>]+)\]/g, '<span class="doc-placeholder">[$1]</span>');
+    return { type: 'paragraph', is_heading: p.is_heading, rendered_html: html };
+  });
+}
+
+async function loadPreviewElements(template, body) {
+  // Templates opened by the in-browser engine are unknown to the server.
+  if (isBrowserTemplate(template)) {
+    return renderPreviewInBrowser(template.filepath, {
+      replacements: body.replacements,
+      hiddenClauses: body.hidden_clauses,
+      signatureDataUrl: body.signature_data_url,
+      insertions: body.insertions
+    });
+  }
+  try {
+    const resp = await fetch('/api/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      if (Array.isArray(data.elements)) return data.elements;
+    }
+  } catch (err) {
+    // Backend not running: show the bundled demo description instead.
+  }
+  return sampleParagraphElements(template, body.replacements, body.signature_data_url);
+}
+
+function InsertedBlocks({ blocks }) {
+  let number = 0;
+  return blocks.map((b, i) => {
+    if (b.kind !== 'number') number = 0;
+    if (b.kind === 'blank') return <div key={i} className="h-3" />;
+    if (b.kind === 'h1') return <h3 key={i} className="font-bold text-base md:text-lg pt-1" dangerouslySetInnerHTML={{ __html: b.html }} />;
+    if (b.kind === 'h2') return <h4 key={i} className="font-bold text-sm md:text-base pt-1" dangerouslySetInnerHTML={{ __html: b.html }} />;
+    if (b.kind === 'h3') return <h5 key={i} className="font-bold pt-1" dangerouslySetInnerHTML={{ __html: b.html }} />;
+    if (b.kind === 'bullet' || b.kind === 'number') {
+      number += 1;
+      return (
+        <div key={i} className="flex gap-2 pl-5">
+          <span className="shrink-0 w-4 text-right">{b.kind === 'bullet' ? '•' : (b.marker || `${number}.`)}</span>
+          <span dangerouslySetInnerHTML={{ __html: b.html }} />
+        </div>
+      );
+    }
+    return <p key={i} className="leading-relaxed" dangerouslySetInnerHTML={{ __html: b.html }} />;
+  });
+}
+
+function PreviewElements({ elements, activeSlotId, onSelectSlot }) {
+  return elements.map((item, idx) => {
+    const type = item.type || 'paragraph';
+    if (type === 'header' || type === 'footer') {
+      return (
+        <div key={idx}
+          className={`text-[11px] text-center py-2 border-dashed ${type === 'header' ? 'border-b mb-4' : 'border-t mt-6'}`}
+          style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>
+          <span className="block text-[9px] font-bold uppercase tracking-widest mb-0.5 opacity-70">{type}</span>
+          <span dangerouslySetInnerHTML={{ __html: item.rendered_html }} />
+        </div>
+      );
+    }
+    if (type === 'image') {
+      return (
+        <div key={idx} className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1.5 rounded-lg border"
+          style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)', backgroundColor: 'var(--bg-subtle)' }}>
+          <ImageIcon className="w-3.5 h-3.5" /> Logo / image (kept as-is)
+        </div>
+      );
+    }
+    if (type === 'table') {
+      return (
+        <div key={idx} className="overflow-x-auto">
+          <table className="w-full text-[11px] md:text-xs border-collapse">
+            <tbody>
+              {item.rows.map((row, r) => (
+                <tr key={r}>
+                  {row.map((cell, c) => (
+                    <td key={c} className="border px-2 py-1.5 align-top" style={{ borderColor: 'var(--border-color)' }}
+                      dangerouslySetInnerHTML={{ __html: cell }} />
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
+    if (type === 'slot') {
+      const isActive = item.slot_id && item.slot_id === activeSlotId;
+      if (item.filled) {
+        return (
+          <div key={idx}
+            role={item.slot_id ? 'button' : undefined}
+            tabIndex={item.slot_id ? 0 : undefined}
+            onClick={() => item.slot_id && onSelectSlot?.(item.slot_id)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && item.slot_id) onSelectSlot?.(item.slot_id); }}
+            className={`doc-inserted space-y-1.5 ${item.slot_id ? 'cursor-text' : ''} ${isActive ? 'doc-inserted-active' : ''}`}
+            title={item.slot_id ? 'Your text. Click to edit.' : undefined}>
+            <InsertedBlocks blocks={item.blocks || []} />
+          </div>
+        );
+      }
+      return (
+        <button key={idx} type="button" onClick={() => onSelectSlot?.(item.slot_id)}
+          className={`doc-slot ${item.primary ? 'doc-slot-primary' : ''} ${isActive ? 'doc-slot-active' : ''}`}
+          title={item.label}>
+          <PenLine className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{item.primary ? 'Write here: main writing space' : 'Write here'}</span>
+          {item.hint && <span className="hidden md:inline opacity-60 truncate">· {item.hint}</span>}
+        </button>
+      );
+    }
+    if (item.is_heading) {
+      return (
+        <h3 key={idx} className="font-bold text-base md:text-lg pt-3 pb-1 border-b"
+          style={{ borderColor: 'var(--border-color)', color: 'var(--text-primary)', textAlign: item.align || undefined }}
+          dangerouslySetInnerHTML={{ __html: item.rendered_html }} />
+      );
+    }
+    return (
+      <p key={idx} className="leading-relaxed" style={{ textAlign: item.align || undefined }}
+        dangerouslySetInnerHTML={{ __html: item.rendered_html }} />
+    );
+  });
+}
 
 export default function DocumentPreview({ 
   template, 
+  insertions = {},
+  activeSlotId = null,
+  onSelectSlot,
   replacements, 
   activeLabel,
   hiddenClauses = [],
@@ -47,123 +195,58 @@ export default function DocumentPreview({
   // Selected text state for adding custom placeholder
   const [selectedText, setSelectedText] = useState('');
 
-  // 1. Fetch interactive preview on replacements, hiddenClauses or signatureDataUrl change
+  // 1. Live preview (debounced so typing stays smooth; old content stays visible meanwhile)
   useEffect(() => {
     if (!template?.filepath) {
       setRenderedParagraphs([]);
       return;
     }
-
     let isMounted = true;
-    const fetchPreview = async () => {
-      setInteractiveLoading(true);
+    setInteractiveLoading(true);
+    const timer = setTimeout(async () => {
       try {
-        const resp = await fetch('/api/preview', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            template_path: template.filepath,
-            replacements: replacements || {},
-            hidden_clauses: hiddenClauses,
-            signature_data_url: signatureDataUrl
-          })
+        const elements = await loadPreviewElements(template, {
+          template_path: template.filepath,
+          replacements: replacements || {},
+          hidden_clauses: hiddenClauses,
+          signature_data_url: signatureDataUrl,
+          insertions
         });
-        if (resp.ok) {
-          const data = await resp.json();
-          if (isMounted && data.elements) {
-            setRenderedParagraphs(data.elements);
-          }
-        } else {
-          // Client-side fallback if running statically on GitHub Pages
-          if (template.sample_paragraphs) {
-            const fallback = template.sample_paragraphs.map(p => {
-              let html = p.text;
-              for (const [k, v] of Object.entries(replacements || {})) {
-                if (k.toLowerCase().includes("signature") && signatureDataUrl) {
-                  html = html.replaceAll(k, `<img src="${signatureDataUrl}" class="inline-block h-8 max-w-[140px] border-b border-dashed border-teal-500 align-middle my-1" />`);
-                } else if (v) {
-                  html = html.replaceAll(k, `<span class="doc-filled">${v}</span>`);
-                }
-              }
-              html = html.replace(/\[([^\[\]\n\r]+)\]/g, '<span class="doc-placeholder">[$1]</span>');
-              return { is_heading: p.is_heading, rendered_html: html };
-            });
-            if (isMounted) setRenderedParagraphs(fallback);
-          }
-        }
+        if (isMounted) setRenderedParagraphs(elements);
       } catch (err) {
-        if (template.sample_paragraphs) {
-          const fallback = template.sample_paragraphs.map(p => {
-            let html = p.text;
-            for (const [k, v] of Object.entries(replacements || {})) {
-              if (k.toLowerCase().includes("signature") && signatureDataUrl) {
-                html = html.replaceAll(k, `<img src="${signatureDataUrl}" class="inline-block h-8 max-w-[140px] border-b border-dashed border-teal-500 align-middle my-1" />`);
-              } else if (v) {
-                html = html.replaceAll(k, `<span class="doc-filled">${v}</span>`);
-              }
-            }
-            html = html.replace(/\[([^\[\]\n\r]+)\]/g, '<span class="doc-placeholder">[$1]</span>');
-            return { is_heading: p.is_heading, rendered_html: html };
-          });
-          if (isMounted) setRenderedParagraphs(fallback);
-        }
+        console.error('Preview failed:', err);
       } finally {
         if (isMounted) setInteractiveLoading(false);
       }
-    };
+    }, 250);
+    return () => { isMounted = false; clearTimeout(timer); };
+  }, [template?.filepath, template?.placeholders, replacements, hiddenClauses, signatureDataUrl, insertions]);
 
-    fetchPreview();
-    return () => { isMounted = false; };
-  }, [template?.filepath, replacements, hiddenClauses, signatureDataUrl]);
-
-  // 2. Fetch raw template preview (original unmodified document)
+  // 2. Raw template preview (original unmodified document)
   useEffect(() => {
     if (!template?.filepath) {
       setRawParagraphs([]);
       return;
     }
-
     let isMounted = true;
-    const fetchRawPreview = async () => {
-      setRawLoading(true);
-      try {
-        const resp = await fetch('/api/preview', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            template_path: template.filepath,
-            replacements: {},
-            hidden_clauses: [],
-            signature_data_url: null
-          })
-        });
-        if (resp.ok) {
-          const data = await resp.json();
-          if (isMounted && data.elements) {
-            setRawParagraphs(data.elements);
-          }
-        } else if (template.sample_paragraphs) {
-          const rawFallback = template.sample_paragraphs.map(p => ({
-            is_heading: p.is_heading,
-            rendered_html: p.text.replace(/\[([^\[\]\n\r]+)\]/g, '<span class="doc-placeholder">[$1]</span>')
-          }));
-          if (isMounted) setRawParagraphs(rawFallback);
-        }
-      } catch (err) {
-        if (template.sample_paragraphs) {
-          const rawFallback = template.sample_paragraphs.map(p => ({
-            is_heading: p.is_heading,
-            rendered_html: p.text.replace(/\[([^\[\]\n\r]+)\]/g, '<span class="doc-placeholder">[$1]</span>')
-          }));
-          if (isMounted) setRawParagraphs(rawFallback);
-        }
-      } finally {
-        if (isMounted) setRawLoading(false);
-      }
-    };
-
-    fetchRawPreview();
+    setRawLoading(true);
+    loadPreviewElements(template, {
+      template_path: template.filepath,
+      replacements: {},
+      hidden_clauses: [],
+      signature_data_url: null,
+      insertions: {}
+    })
+      .then(elements => { if (isMounted) setRawParagraphs(elements); })
+      .catch(err => console.error('Raw preview failed:', err))
+      .finally(() => { if (isMounted) setRawLoading(false); });
     return () => { isMounted = false; };
+  }, [template?.filepath]);
+
+  // Realistic pages are stale once the template changes.
+  useEffect(() => {
+    setRealisticPages([]);
+    setRealisticPdfUrl(null);
   }, [template?.filepath]);
 
   // 2. Fetch realistic preview
@@ -178,7 +261,8 @@ export default function DocumentPreview({
           template_path: template.filepath,
           replacements: replacements || {},
           hidden_clauses: hiddenClauses,
-          signature_data_url: signatureDataUrl
+          signature_data_url: signatureDataUrl,
+          insertions
         })
       });
       if (resp.ok) {
@@ -198,7 +282,7 @@ export default function DocumentPreview({
 
   // Trigger realistic preview when switching to realistic mode
   useEffect(() => {
-    if (viewMode === 'realistic' && realisticPages.length === 0) {
+    if (viewMode === 'realistic' && realisticPages.length === 0 && !template?.browser_mode) {
       fetchRealisticPreview();
     }
   }, [viewMode]);
@@ -420,40 +504,19 @@ export default function DocumentPreview({
               minHeight: '850px'
             }}
           >
-            {interactiveLoading ? (
+            {interactiveLoading && renderedParagraphs.length === 0 ? (
               <div className="flex items-center justify-center py-20 text-xs" style={{ color: 'var(--text-muted)' }}>
                 <Sparkles className="w-4 h-4 animate-spin mr-2" />
-                <span>Updating live preview...</span>
+                <span>Building live preview...</span>
               </div>
             ) : renderedParagraphs.length === 0 ? (
               <div className="text-center py-20 text-xs" style={{ color: 'var(--text-muted)' }}>
-                No paragraphs extracted.
+                This template is empty. Use “Write into your template” to add text.
               </div>
             ) : (
-              <div className="space-y-3.5 text-xs md:text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                {renderedParagraphs.map((item, idx) => {
-                  if (item.is_heading) {
-                    return (
-                      <h3
-                        key={idx}
-                        className="font-bold text-base md:text-lg pt-3 pb-1 border-b"
-                        style={{
-                          borderColor: 'var(--border-color)',
-                          color: 'var(--text-primary)'
-                        }}
-                        dangerouslySetInnerHTML={{ __html: item.rendered_html }}
-                      />
-                    );
-                  }
-
-                  return (
-                    <p
-                      key={idx}
-                      className="leading-relaxed"
-                      dangerouslySetInnerHTML={{ __html: item.rendered_html }}
-                    />
-                  );
-                })}
+              <div className={`space-y-3.5 text-xs md:text-sm leading-relaxed [overflow-wrap:anywhere] transition-opacity ${interactiveLoading ? 'opacity-80' : ''}`}
+                style={{ color: 'var(--text-primary)' }}>
+                <PreviewElements elements={renderedParagraphs} activeSlotId={activeSlotId} onSelectSlot={onSelectSlot} />
               </div>
             )}
           </div>
@@ -473,7 +536,7 @@ export default function DocumentPreview({
             <div className="mb-4 pb-3 border-b flex items-center justify-between" style={{ borderColor: 'var(--border-color)' }}>
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-                <span className="text-xs font-bold text-slate-200">Original Template Source View</span>
+                <span className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>Original Template Source View</span>
               </div>
               <span className="text-[10px] font-mono text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded">
                 Unmodified brackets intact
@@ -487,33 +550,11 @@ export default function DocumentPreview({
               </div>
             ) : rawParagraphs.length === 0 ? (
               <div className="text-center py-20 text-xs" style={{ color: 'var(--text-muted)' }}>
-                No template text found.
+                This template has no text yet.
               </div>
             ) : (
-              <div className="space-y-3.5 text-xs md:text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                {rawParagraphs.map((item, idx) => {
-                  if (item.is_heading) {
-                    return (
-                      <h3
-                        key={idx}
-                        className="font-bold text-base md:text-lg pt-3 pb-1 border-b"
-                        style={{
-                          borderColor: 'var(--border-color)',
-                          color: 'var(--text-primary)'
-                        }}
-                        dangerouslySetInnerHTML={{ __html: item.rendered_html }}
-                      />
-                    );
-                  }
-
-                  return (
-                    <p
-                      key={idx}
-                      className="leading-relaxed font-sans"
-                      dangerouslySetInnerHTML={{ __html: item.rendered_html }}
-                    />
-                  );
-                })}
+              <div className="space-y-3.5 text-xs md:text-sm leading-relaxed [overflow-wrap:anywhere]" style={{ color: 'var(--text-primary)' }}>
+                <PreviewElements elements={rawParagraphs} activeSlotId={activeSlotId} onSelectSlot={onSelectSlot} />
               </div>
             )}
           </div>
@@ -528,6 +569,13 @@ export default function DocumentPreview({
                 </p>
                 <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>
                   Converting with Microsoft Word COM engine for pixel-perfect pagination.
+                </p>
+              </div>
+            ) : realisticPages.length === 0 && template?.browser_mode ? (
+              <div className="py-20 text-center max-w-sm mx-auto">
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  Realistic page rendering uses Microsoft Word through the desktop app (<code className="font-mono">python run.py</code>).
+                  In the browser, generate the .docx and open it in Word to see the exact pages.
                 </p>
               </div>
             ) : realisticPages.length === 0 ? (

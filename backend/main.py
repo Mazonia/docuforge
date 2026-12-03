@@ -91,6 +91,7 @@ class GenerateSingleRequest(BaseModel):
     replacements: Dict[str, Any]
     signature_data_url: Optional[str] = None
     hidden_clauses: Optional[List[str]] = None
+    insertions: Optional[Dict[str, str]] = None
 
 
 class BatchRecord(BaseModel):
@@ -99,6 +100,7 @@ class BatchRecord(BaseModel):
     replacements: Dict[str, Any]
     signature_data_url: Optional[str] = None
     hidden_clauses: Optional[List[str]] = None
+    insertions: Optional[Dict[str, str]] = None
 
 
 class GenerateBatchRequest(BaseModel):
@@ -108,6 +110,7 @@ class GenerateBatchRequest(BaseModel):
     records: List[BatchRecord]
     global_signature: Optional[str] = None
     hidden_clauses: Optional[List[str]] = None
+    insertions: Optional[Dict[str, str]] = None
 
 
 class PreviewRequest(BaseModel):
@@ -115,6 +118,7 @@ class PreviewRequest(BaseModel):
     replacements: Optional[Dict[str, Any]] = None
     signature_data_url: Optional[str] = None
     hidden_clauses: Optional[List[str]] = None
+    insertions: Optional[Dict[str, str]] = None
 
 
 class EmailDispatchRequest(BaseModel):
@@ -242,7 +246,8 @@ def preview_document(req: PreviewRequest):
         safe_template,
         req.replacements or {},
         hidden_clauses=req.hidden_clauses,
-        signature_data_url=req.signature_data_url
+        signature_data_url=req.signature_data_url,
+        insertions=req.insertions
     )
     return {"elements": elements}
 
@@ -266,7 +271,8 @@ def render_doc_preview(req: PreviewRequest):
             preview_docx,
             req.replacements or {},
             signature_data_url=req.signature_data_url,
-            hidden_clauses=req.hidden_clauses
+            hidden_clauses=req.hidden_clauses,
+            insertions=req.insertions
         )
         convert_docx_to_pdf(preview_docx, preview_pdf)
         pages = render_pdf_to_images(preview_pdf, dpi=130)
@@ -326,7 +332,8 @@ def generate_single(req: GenerateSingleRequest):
         docx_out_path,
         req.replacements,
         signature_data_url=req.signature_data_url,
-        hidden_clauses=req.hidden_clauses
+        hidden_clauses=req.hidden_clauses,
+        insertions=req.insertions
     )
 
     result = {
@@ -389,7 +396,8 @@ def generate_batch(req: GenerateBatchRequest):
             docx_file,
             rec.replacements,
             signature_data_url=sig,
-            hidden_clauses=rec_hidden
+            hidden_clauses=rec_hidden,
+            insertions=rec.insertions or req.insertions
         )
         generated_files.append(docx_file)
 

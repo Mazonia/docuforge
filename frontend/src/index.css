@@ -120,3 +120,45 @@ body {
 .btn-tactile:active {
   transform: scale(0.97) translateY(0);
 }
+
+/* Writable spaces in the live preview */
+.doc-slot {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px dashed var(--border-color);
+  border-radius: 0.6rem;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+.doc-slot:hover,
+.doc-slot-active {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background-color: var(--color-primary-light);
+}
+.doc-slot-primary {
+  padding-top: 1.1rem;
+  padding-bottom: 1.1rem;
+  justify-content: center;
+  border-width: 2px;
+  color: var(--color-primary);
+}
+.doc-inserted {
+  position: relative;
+  padding: 0.35rem 0 0.35rem 0.75rem;
+  margin-left: -0.75rem;
+  border-left: 3px solid var(--color-primary);
+  border-radius: 2px;
+  transition: background-color 0.15s ease;
+}
+.doc-inserted:hover,
+.doc-inserted-active {
+  background-color: var(--color-primary-light);
+}

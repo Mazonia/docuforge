@@ -49,6 +49,553 @@ def get_safe_header_footer_paragraphs(doc) -> List[Any]:
     return paragraphs
 
 
+# ---------------------------------------------------------------------------
+# Writable content slots & free-text insertion
+# ---------------------------------------------------------------------------
+# A "slot" is a place in the template body where the user can type free text:
+#   * a stretch of blank paragraphs (the space a letterhead leaves for the body,
+#     or the gap between "Dear Sir," and "Yours faithfully"),
+#   * the very start / very end of the body when there is no blank gap there.
+# Inserted text inherits the formatting Word itself would use when typing at
+# that spot (the blank paragraph's properties and paragraph-mark font), so the
+# result matches the template's fonts, sizes, indents and spacing.
+
+W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+XML_NS = "http://www.w3.org/XML/1998/namespace"
+
+
+def _w(tag: str) -> str:
+    return f"{{{W_NS}}}{tag}"
+
+
+# Paragraph content that makes a text-less paragraph meaningful (logos, shapes,
+# section breaks, page breaks, fields) - such paragraphs are never treated as
+# blank space and are never removed.
+_NON_BLANK_XPATH = (
+    ".//w:drawing | .//w:pict | .//w:object | .//w:fldSimple | .//w:fldChar"
+    " | .//w:sectPr | .//w:br[@w:type='page'] | .//w:footnoteReference"
+    " | .//w:endnoteReference | .//w:sym | .//*[local-name()='AlternateContent']"
+)
+
+BODY_MARKER_WORDS = (
+    "body", "content", "message", "letter", "main text", "text", "paragraph",
+    "description", "details", "notes", "summary", "introduction", "write here",
+    "insert text", "your text", "cover letter", "scope", "remarks", "comments",
+)
+
+
+def _local(el) -> str:
+    tag = el.tag if isinstance(el.tag, str) else ""
+    return tag.split("}", 1)[-1]
+
+
+def _element_text(el) -> str:
+    parts = []
+    for node in el.iter():
+        name = _local(node)
+        if name == "t" and node.text:
+            parts.append(node.text)
+        elif name == "tab":
+            parts.append("\t")
+        elif name in ("br", "cr"):
+            parts.append("\n")
+    return "".join(parts)
+
+
+def _is_blank_paragraph(el) -> bool:
+    if _local(el) != "p":
+        return False
+    if _element_text(el).strip():
+        return False
+    return not el.xpath(_NON_BLANK_XPATH)
+
+
+def _body_blocks(doc) -> List[Any]:
+    """Top-level block elements of the main body (paragraphs, tables, content controls)."""
+    return [
+        child for child in doc.element.body.iterchildren()
+        if _local(child) in ("p", "tbl", "sdt")
+    ]
+
+
+def _snippet(text: str, length: int = 34, from_end: bool = False) -> str:
+    clean = " ".join(text.split())
+    if len(clean) <= length:
+        return clean
+    return ("…" + clean[-length:].lstrip()) if from_end else (clean[:length].rstrip() + "…")
+
+
+def _describe_block(el, from_end: bool) -> str:
+    name = _local(el)
+    if name == "tbl":
+        return "the table"
+    text = _element_text(el).strip()
+    if text:
+        return f"“{_snippet(text, from_end=from_end)}”"
+    if el.xpath(".//w:drawing | .//w:pict | .//*[local-name()='AlternateContent']"):
+        return "the logo / image"
+    return "the section break"
+
+
+def find_content_slots(doc) -> List[Dict[str, Any]]:
+    """
+    Finds every place in the body where free text can be inserted.
+    Slot ids are derived from block positions in the *original* template, so the
+    frontend can send `{slot_id: text}` and the backend re-resolves them.
+    Each returned slot also carries private element references (keys starting with
+    '_') used when applying insertions to this same `doc` instance.
+    """
+    blocks = _body_blocks(doc)
+    has_text = any(_element_text(b).strip() for b in blocks)
+    slots: List[Dict[str, Any]] = []
+
+    i = 0
+    n = len(blocks)
+    while i < n:
+        if not _is_blank_paragraph(blocks[i]):
+            i += 1
+            continue
+        start = i
+        while i < n and _is_blank_paragraph(blocks[i]):
+            i += 1
+        gap = blocks[start:i]
+        prev_el = blocks[start - 1] if start > 0 else None
+        next_el = blocks[i] if i < n else None
+
+        if not has_text:
+            label = "Document body"
+            hint = "Blank template — your text becomes the body of the document."
+        elif prev_el is not None and next_el is not None:
+            label = f"Between {_describe_block(prev_el, True)} and {_describe_block(next_el, False)}"
+            hint = f"{len(gap)} blank line{'s' if len(gap) != 1 else ''} in the template"
+        elif prev_el is not None:
+            label = f"After {_describe_block(prev_el, True)} (end of document)"
+            hint = f"{len(gap)} blank line{'s' if len(gap) != 1 else ''} at the end"
+        elif next_el is not None:
+            label = f"Before {_describe_block(next_el, False)} (top of document)"
+            hint = f"{len(gap)} blank line{'s' if len(gap) != 1 else ''} at the top"
+        else:
+            label = "Document body"
+            hint = "Blank template — your text becomes the body of the document."
+
+        slots.append({
+            "id": f"gap-{start}",
+            "kind": "gap",
+            "label": label,
+            "hint": hint,
+            "blank_lines": len(gap),
+            "position": start,
+            "_gap": gap,
+            "_prev": prev_el,
+            "_next": next_el,
+        })
+
+    if blocks and not _is_blank_paragraph(blocks[0]):
+        slots.insert(0, {
+            "id": "start",
+            "kind": "start",
+            "label": f"Top of document (before {_describe_block(blocks[0], False)})",
+            "hint": "Adds new paragraphs at the very beginning",
+            "blank_lines": 0,
+            "position": -1,
+            "_gap": [],
+            "_prev": None,
+            "_next": blocks[0],
+        })
+    if not blocks or not _is_blank_paragraph(blocks[-1]):
+        slots.append({
+            "id": "end",
+            "kind": "end",
+            "label": (
+                f"End of document (after {_describe_block(blocks[-1], True)})"
+                if blocks else "Document body"
+            ),
+            "hint": "Adds new paragraphs after the last line",
+            "blank_lines": 0,
+            "position": len(blocks),
+            "_gap": [],
+            "_prev": blocks[-1] if blocks else None,
+            "_next": None,
+        })
+
+    # Suggest the most obvious writing space: the biggest blank gap, else the end.
+    gaps = [s for s in slots if s["kind"] == "gap"]
+    primary = max(gaps, key=lambda s: s["blank_lines"]) if gaps else slots[-1] if slots else None
+    for s in slots:
+        s["primary"] = s is primary
+    return slots
+
+
+def public_slots(slots: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Strips private element references so slots can be returned as JSON."""
+    return [{k: v for k, v in s.items() if not k.startswith("_")} for s in slots]
+
+
+# --- Light markdown parsing -------------------------------------------------
+
+_INLINE_TOKEN = re.compile(r"(\*\*[^*\n]+?\*\*|__[^_\n]+?__|\*[^*\n]+?\*|_[^_\n]+?_)")
+
+
+def parse_inline_markup(line: str) -> List[Dict[str, Any]]:
+    """Splits a line into spans honoring **bold**, __bold__, *italic* and _italic_."""
+    spans = []
+    pos = 0
+    for m in _INLINE_TOKEN.finditer(line):
+        token = m.group(0)
+        # Avoid treating snake_case or arithmetic like 2*3*4 as markup.
+        before = line[m.start() - 1] if m.start() > 0 else " "
+        after = line[m.end()] if m.end() < len(line) else " "
+        if before.isalnum() or after.isalnum():
+            continue
+        if m.start() > pos:
+            spans.append({"text": line[pos:m.start()], "bold": False, "italic": False})
+        if token.startswith("**") or token.startswith("__"):
+            spans.append({"text": token[2:-2], "bold": True, "italic": False})
+        else:
+            spans.append({"text": token[1:-1], "bold": False, "italic": True})
+        pos = m.end()
+    if pos < len(line):
+        spans.append({"text": line[pos:], "bold": False, "italic": False})
+    return [s for s in spans if s["text"]]
+
+
+def parse_content_blocks(text: str) -> List[Dict[str, Any]]:
+    """
+    Converts typed text into paragraph blocks. Every line is a paragraph and blank
+    lines are kept, so what you type is what you get. Supported markup:
+    '# ' / '## ' / '### ' headings, '- ' / '* ' / '• ' bullets, '1. ' numbered items.
+    """
+    lines = str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+
+    blocks = []
+    for raw_line in lines:
+        line = raw_line.rstrip()
+        stripped = line.strip()
+        if not stripped:
+            blocks.append({"kind": "blank", "spans": []})
+            continue
+        m = re.match(r"^(#{1,3})\s+(.*)$", stripped)
+        if m:
+            blocks.append({"kind": f"h{len(m.group(1))}", "spans": parse_inline_markup(m.group(2))})
+            continue
+        m = re.match(r"^[-*•]\s+(.*)$", stripped)
+        if m:
+            blocks.append({"kind": "bullet", "marker": "•", "spans": parse_inline_markup(m.group(1))})
+            continue
+        m = re.match(r"^(\d{1,3}[.)])\s+(.*)$", stripped)
+        if m:
+            blocks.append({"kind": "number", "marker": m.group(1), "spans": parse_inline_markup(m.group(2))})
+            continue
+        blocks.append({"kind": "p", "spans": parse_inline_markup(line)})
+    return blocks
+
+
+# --- Building OpenXML paragraphs that match the template --------------------
+
+def _first_text_run_rpr(p_el):
+    for r in p_el.iter(_w("r")):
+        if _element_text(r).strip():
+            rpr = r.find(_w("rPr"))
+            return copy.deepcopy(rpr) if rpr is not None else None
+    return None
+
+
+def _reference_formatting(ref_p, fallback_p=None):
+    """
+    Returns (pPr, rPr) templates for new paragraphs. Mirrors what Word does when you
+    type into a paragraph: paragraph properties come from the paragraph itself and
+    the font from its paragraph mark (or its first text run).
+    """
+    ppr = None
+    rpr = None
+    for candidate in (ref_p, fallback_p):
+        if candidate is None or _local(candidate) != "p":
+            continue
+        if ppr is None:
+            src = candidate.find(_w("pPr"))
+            if src is not None:
+                ppr = copy.deepcopy(src)
+        if rpr is None:
+            rpr = _first_text_run_rpr(candidate)
+            if rpr is None:
+                src_ppr = candidate.find(_w("pPr"))
+                mark = src_ppr.find(_w("rPr")) if src_ppr is not None else None
+                if mark is not None:
+                    rpr = copy.deepcopy(mark)
+                    rpr.tag = _w("rPr")
+        if ppr is not None and rpr is not None:
+            break
+
+    if ppr is not None:
+        for tag in ("sectPr", "numPr", "pageBreakBefore", "framePr", "rPr", "pPrChange"):
+            for child in ppr.findall(_w(tag)):
+                ppr.remove(child)
+        pstyle = ppr.find(_w("pStyle"))
+        if pstyle is not None:
+            style_id = (pstyle.get(_w("val")) or "").lower()
+            if any(w in style_id for w in ("heading", "title", "list", "toc", "caption")):
+                ppr.remove(pstyle)
+    if rpr is not None:
+        for tag in ("vanish", "specVanish", "webHidden", "rStyle", "rPrChange", "ins", "del",
+                    "moveFrom", "moveTo", "b", "bCs", "i", "iCs", "u", "highlight"):
+            for child in rpr.findall(_w(tag)):
+                rpr.remove(child)
+    return ppr, rpr
+
+
+_PPR_ORDER = [
+    "pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "widowControl", "numPr",
+    "suppressLineNumbers", "pBdr", "shd", "tabs", "suppressAutoHyphens", "kinsoku", "wordWrap",
+    "overflowPunct", "topLinePunct", "autoSpaceDE", "autoSpaceDN", "bidi", "adjustRightInd",
+    "snapToGrid", "spacing", "ind", "contextualSpacing", "mirrorIndents", "suppressOverlap", "jc",
+    "textDirection", "textAlignment", "textboxTightWrap", "outlineLvl", "divId", "cnfStyle",
+    "rPr", "sectPr", "pPrChange",
+]
+_RPR_ORDER = [
+    "rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps", "strike", "dstrike",
+    "outline", "shadow", "emboss", "imprint", "noProof", "snapToGrid", "vanish", "webHidden",
+    "color", "spacing", "w", "kern", "position", "sz", "szCs", "highlight", "u", "effect", "bdr",
+    "shd", "fitText", "vertAlign", "rtl", "cs", "em", "lang", "eastAsianLayout", "specVanish", "oMath",
+]
+
+
+def _insert_ordered(parent, child, order: List[str]):
+    """Inserts child where the OOXML schema expects it (Word rejects out-of-order props)."""
+    name = _local(child)
+    rank = order.index(name) if name in order else len(order)
+    for i, existing in enumerate(parent):
+        ex = _local(existing)
+        if (order.index(ex) if ex in order else len(order)) > rank:
+            parent.insert(i, child)
+            return
+    parent.append(child)
+
+
+def _insert_ppr_child(ppr, child):
+    _insert_ordered(ppr, child, _PPR_ORDER)
+
+
+def _set_on_off(rpr, tag: str):
+    if rpr.find(_w(tag)) is None:
+        _insert_ordered(rpr, rpr.makeelement(_w(tag), {}), _RPR_ORDER)
+
+
+def _make_run(parent, span: Dict[str, Any], base_rpr, extra_bold=False, size_half_points=None):
+    r = parent.makeelement(_w("r"), {})
+    rpr = copy.deepcopy(base_rpr) if base_rpr is not None else r.makeelement(_w("rPr"), {})
+    if span.get("bold") or extra_bold:
+        _set_on_off(rpr, "b")
+        _set_on_off(rpr, "bCs")
+    if span.get("italic"):
+        _set_on_off(rpr, "i")
+        _set_on_off(rpr, "iCs")
+    if size_half_points:
+        for tag in ("sz", "szCs"):
+            for old in rpr.findall(_w(tag)):
+                rpr.remove(old)
+            _insert_ordered(rpr, rpr.makeelement(_w(tag), {_w("val"): str(size_half_points)}), _RPR_ORDER)
+    if len(rpr):
+        r.append(rpr)
+    pieces = re.split(r"(\t)", span["text"])
+    for piece in pieces:
+        if piece == "\t":
+            r.append(r.makeelement(_w("tab"), {}))
+        elif piece:
+            t = r.makeelement(_w("t"), {})
+            t.text = piece
+            t.set(f"{{{XML_NS}}}space", "preserve")
+            r.append(t)
+    return r
+
+
+def _base_size_half_points(rpr, doc) -> int:
+    if rpr is not None:
+        sz = rpr.find(_w("sz"))
+        if sz is not None and (sz.get(_w("val")) or "").isdigit():
+            return int(sz.get(_w("val")))
+    try:
+        size = doc.styles["Normal"].font.size
+        if size:
+            return int(size.pt * 2)
+    except Exception:
+        pass
+    return 22  # 11pt
+
+
+def build_content_paragraphs(text: str, ref_p, doc, fallback_p=None) -> List[Any]:
+    """Turns typed text into <w:p> elements formatted like the reference paragraph."""
+    blocks = parse_content_blocks(text)
+    if not blocks:
+        return []
+    ppr_tpl, rpr_tpl = _reference_formatting(ref_p, fallback_p)
+    body = doc.element.body
+    base_size = _base_size_half_points(rpr_tpl, doc)
+
+    paragraphs = []
+    for block in blocks:
+        p = body.makeelement(_w("p"), {})
+        ppr = copy.deepcopy(ppr_tpl) if ppr_tpl is not None else p.makeelement(_w("pPr"), {})
+        kind = block["kind"]
+
+        if kind in ("bullet", "number"):
+            base_left = 0
+            for old in ppr.findall(_w("ind")):
+                val = old.get(_w("left")) or old.get(_w("start")) or "0"
+                base_left = int(val) if val.lstrip("-").isdigit() else 0
+                ppr.remove(old)
+            # Hang the marker 0.25" past the template's own left indent.
+            _insert_ppr_child(ppr, ppr.makeelement(
+                _w("ind"), {_w("left"): str(base_left + 720), _w("hanging"): "360"}))
+        if kind.startswith("h") and ppr.find(_w("keepNext")) is None:
+            _insert_ppr_child(ppr, ppr.makeelement(_w("keepNext"), {}))
+
+        if len(ppr):
+            p.append(ppr)
+
+        if kind == "blank":
+            if rpr_tpl is not None:
+                mark = copy.deepcopy(rpr_tpl)
+                ppr_el = p.find(_w("pPr"))
+                if ppr_el is None:
+                    ppr_el = p.makeelement(_w("pPr"), {})
+                    p.insert(0, ppr_el)
+                _insert_ppr_child(ppr_el, mark)
+            paragraphs.append(p)
+            continue
+
+        size = None
+        bold = False
+        if kind == "h1":
+            size, bold = round(base_size * 1.45), True
+        elif kind == "h2":
+            size, bold = round(base_size * 1.25), True
+        elif kind == "h3":
+            size, bold = round(base_size * 1.1), True
+
+        if kind in ("bullet", "number"):
+            p.append(_make_run(p, {"text": block["marker"] + "\t"}, rpr_tpl))
+        for span in block["spans"]:
+            p.append(_make_run(p, span, rpr_tpl, extra_bold=bold, size_half_points=size))
+        paragraphs.append(p)
+    return paragraphs
+
+
+def _clone_blank(p_el):
+    clone = copy.deepcopy(p_el)
+    for child in list(clone):
+        if _local(child) != "pPr":
+            clone.remove(child)
+    return clone
+
+
+def apply_content_insertions(doc, insertions: Optional[Dict[str, str]]) -> int:
+    """
+    Inserts free text into the template's writable slots.
+    `insertions` maps slot id -> typed text. Returns the number of slots filled.
+    """
+    if not insertions:
+        return 0
+    wanted = {k: v for k, v in insertions.items() if v is not None and str(v).strip()}
+    if not wanted:
+        return 0
+
+    slots = {s["id"]: s for s in find_content_slots(doc)}
+    body = doc.element.body
+    filled = 0
+
+    for slot_id, text in wanted.items():
+        slot = slots.get(slot_id)
+        if slot is None:
+            continue
+        gap = slot["_gap"]
+        prev_el, next_el = slot["_prev"], slot["_next"]
+
+        if gap:
+            ref = gap[0]
+            fallback = prev_el if prev_el is not None and _local(prev_el) == "p" else None
+        elif slot["kind"] == "end":
+            ref = next((b for b in reversed(_body_blocks(doc))
+                        if _local(b) == "p" and _element_text(b).strip()), prev_el)
+            fallback = None
+        else:
+            ref = next_el if next_el is not None and _local(next_el) == "p" else None
+            fallback = None
+
+        new_paras = build_content_paragraphs(text, ref, doc, fallback)
+        if not new_paras:
+            continue
+
+        if gap:
+            # Keep one blank line of breathing room against neighbouring content and
+            # replace the rest of the blank space with the typed text.
+            sequence = []
+            if prev_el is not None:
+                sequence.append(gap[0])
+            sequence.extend(new_paras)
+            if next_el is not None:
+                sequence.append(gap[-1] if len(gap) >= 2 else _clone_blank(gap[0]))
+            parent = gap[0].getparent()
+            idx = parent.index(gap[0])
+            for el in gap:
+                if el.getparent() is not None:
+                    el.getparent().remove(el)
+            for offset, el in enumerate(sequence):
+                parent.insert(idx + offset, el)
+        elif slot["kind"] == "start" and next_el is not None:
+            for el in new_paras:
+                next_el.addprevious(el)
+        else:
+            sect = body.find(_w("sectPr"))
+            if prev_el is not None:
+                cursor = prev_el
+                for el in new_paras:
+                    cursor.addnext(el)
+                    cursor = el
+            elif sect is not None:
+                for el in new_paras:
+                    sect.addprevious(el)
+            else:
+                for el in new_paras:
+                    body.append(el)
+        filled += 1
+    return filled
+
+
+def expand_block_placeholders(doc, replacements: Dict[str, Any]) -> None:
+    """
+    A placeholder that sits alone in its paragraph and receives multi-line text is
+    expanded into real paragraphs (keeping that paragraph's style), instead of
+    being squashed onto a single line.
+    """
+    multi = {k: str(v) for k, v in (replacements or {}).items()
+             if v is not None and ("\n" in str(v) or "\r" in str(v))}
+    if not multi:
+        return
+
+    containers = [doc.element.body]
+    for rel in doc.part.rels.values():
+        if "header" in rel.reltype or "footer" in rel.reltype:
+            try:
+                containers.append(rel.target_part.element)
+            except Exception:
+                pass
+
+    for container in containers:
+        for p in list(container.iter(_w("p"))):
+            text = _element_text(p).strip()
+            if text in multi and p.getparent() is not None:
+                new_paras = build_content_paragraphs(multi[text], p, doc)
+                if not new_paras:
+                    continue
+                for el in new_paras:
+                    p.addprevious(el)
+                p.getparent().remove(p)
+
+
 def number_to_words(n: float) -> str:
     """Converts a number to written English words (e.g. 45000 -> Forty-Five Thousand)."""
     try:
@@ -328,10 +875,20 @@ def scan_docx_template(docx_path: str) -> Dict[str, Any]:
 
     full_text = "\n".join(all_text_chunks)
     placeholders_list = extract_bracket_placeholders(full_text)
+    standalone = {chunk.strip() for chunk in all_text_chunks}
 
     for item in placeholders_list:
         raw = item["raw"]
         item["occurrences"] = full_text.count(raw)
+        # A field alone on its own line (e.g. "[Body]") or named like body text gets
+        # a multi-line editor; its paragraphs are expanded properly on generation.
+        key_lower = str(item.get("key", "")).lower()
+        item["multiline"] = bool(
+            item.get("is_clause")
+            or raw in standalone
+            or any(w in key_lower for w in BODY_MARKER_WORDS)
+        ) and item.get("type") not in ("date", "email", "signature", "number")
+        item["standalone"] = raw in standalone
 
         snippets = []
         for p_info in paragraphs_info:
@@ -348,6 +905,7 @@ def scan_docx_template(docx_path: str) -> Dict[str, Any]:
 
     words = sum(len(txt.split()) for txt in all_text_chunks)
     file_size = os.path.getsize(docx_path)
+    body_text = any(_element_text(b).strip() for b in _body_blocks(doc))
 
     return {
         "filename": os.path.basename(docx_path),
@@ -357,7 +915,9 @@ def scan_docx_template(docx_path: str) -> Dict[str, Any]:
         "table_count": table_count,
         "word_count": words,
         "placeholders": placeholders_list,
-        "paragraphs": paragraphs_info
+        "paragraphs": paragraphs_info,
+        "content_slots": public_slots(find_content_slots(doc)),
+        "is_blank_body": not body_text,
     }
 
 
@@ -407,7 +967,8 @@ def replace_in_paragraph(paragraph, search_text: str, replace_text: str, signatu
     if search_text not in paragraph.text:
         return 0
 
-    clean_replace = str(replace_text).replace('\r\n', ' ').replace('\n', ' ').replace('\r', ' ')
+    # Line breaks are kept: python-docx turns "\n" into a real <w:br/> line break.
+    clean_replace = str(replace_text).replace('\r\n', '\n').replace('\r', '\n')
 
     count = 0
     max_loops = 50
@@ -503,17 +1064,24 @@ def generate_document(
     output_path: str,
     replacements: Dict[str, str],
     signature_data_url: Optional[str] = None,
-    hidden_clauses: Optional[List[str]] = None
+    hidden_clauses: Optional[List[str]] = None,
+    insertions: Optional[Dict[str, str]] = None
 ) -> str:
     """
-    Generates a single customized DOCX by substituting placeholders,
-    applying optional digital signature embedding, and pruning optional clauses.
+    Generates a single customized DOCX by inserting free text into writable slots,
+    substituting placeholders, embedding an optional digital signature and pruning
+    optional clauses.
     """
     if not os.path.exists(template_path):
         raise FileNotFoundError(f"Template not found: {template_path}")
 
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     doc = docx.Document(template_path)
+
+    # 0. Free text first (slot ids refer to the untouched template), so any [Field]
+    #    tokens typed into it are filled by the replacement pass below.
+    apply_content_insertions(doc, insertions)
+    expand_block_placeholders(doc, replacements)
 
     # 1. Handle optional paragraph exclusion if specified
     if hidden_clauses:
@@ -659,76 +1227,209 @@ def convert_pdf_to_docx(pdf_path: str, output_docx_path: str) -> str:
     return output_docx_path
 
 
+def _escape_html(text: str) -> str:
+    return (
+        str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        .replace('"', "&quot;")
+    )
+
+
+def _fill_preview_html(html: str, source_text: str, sorted_reps, signature_data_url: Optional[str]) -> str:
+    """Highlights filled values and still-empty [placeholders] inside escaped HTML."""
+    for raw_k, val in sorted_reps:
+        if raw_k not in source_text:
+            continue
+        clean_val = str(val).strip() if val is not None else ""
+        if signature_data_url and any(w in raw_k.lower() for w in ["signature", "stamp"]):
+            if signature_data_url.startswith("data:image/"):
+                sig_html = (
+                    f'<img src="{_escape_html(signature_data_url)}" alt="Digital Signature" '
+                    'class="inline-block h-8 max-w-[140px] border-b border-dashed border-teal-500 align-middle my-1" />'
+                )
+                html = html.replace(_escape_html(raw_k), sig_html)
+        elif clean_val:
+            escaped_val = _escape_html(clean_val).replace("\r\n", "\n").replace("\n", "<br/>")
+            safe_key = re.sub(r'[^a-zA-Z0-9_-]', '', raw_k)[:25]
+            html = html.replace(
+                _escape_html(raw_k),
+                f'<span class="doc-filled" data-key="{safe_key}">{escaped_val}</span>'
+            )
+    return re.sub(
+        r'\[([^\[\]\n\r<>]+)\]',
+        lambda m: f'<span class="doc-placeholder">{m.group(0)}</span>',
+        html,
+    )
+
+
+def render_content_blocks_html(text: str, sorted_reps=None, signature_data_url=None) -> List[Dict[str, str]]:
+    """Renders typed slot text with the same rules used when writing the DOCX."""
+    out = []
+    for block in parse_content_blocks(text):
+        if block["kind"] == "blank":
+            out.append({"kind": "blank", "html": ""})
+            continue
+        parts = []
+        source = ""
+        for span in block["spans"]:
+            piece = _escape_html(span["text"])
+            source += span["text"]
+            if span["bold"]:
+                piece = f"<strong>{piece}</strong>"
+            if span["italic"]:
+                piece = f"<em>{piece}</em>"
+            parts.append(piece)
+        html = "".join(parts)
+        if sorted_reps is not None:
+            html = _fill_preview_html(html, source, sorted_reps, signature_data_url)
+        entry = {"kind": block["kind"], "html": html}
+        if block.get("marker"):
+            entry["marker"] = block["marker"]
+        out.append(entry)
+    return out
+
+
 def render_html_preview(
     docx_path: str,
     replacements: Optional[Dict[str, str]] = None,
     hidden_clauses: Optional[List[str]] = None,
-    signature_data_url: Optional[str] = None
+    signature_data_url: Optional[str] = None,
+    insertions: Optional[Dict[str, str]] = None
 ) -> List[Dict[str, Any]]:
     """
-    Produces structured data of paragraphs for the reactive live text preview.
-    Handles compound clauses FIRST so conditional text reflects 100% properly.
-    Supports interactive highlight-to-placeholder and optional clause exclusions.
+    Produces an ordered, structured preview of the document body for the live view:
+    header/footer text, paragraphs, tables, images and the writable content slots
+    (with any typed text rendered in place). Values are HTML-escaped.
     """
     if not os.path.exists(docx_path):
         return []
 
     doc = docx.Document(docx_path)
     reps = replacements or {}
-    elements = []
-    excluded = hidden_clauses or []
-
+    excluded = [h for h in (hidden_clauses or []) if h]
+    inserts = insertions or {}
     sorted_reps = sorted(reps.items(), key=lambda x: len(x[0]), reverse=True)
 
-    for p in doc.paragraphs:
-        txt = p.text
+    def text_html(txt: str) -> str:
+        return _fill_preview_html(_escape_html(txt), txt, sorted_reps, signature_data_url)
+
+    def slot_element(slot):
+        typed = str(inserts.get(slot["id"]) or "")
+        return {
+            "type": "slot",
+            "slot_id": slot["id"],
+            "label": slot["label"],
+            "hint": slot.get("hint", ""),
+            "primary": slot.get("primary", False),
+            "filled": bool(typed.strip()),
+            "blocks": render_content_blocks_html(typed, sorted_reps, signature_data_url) if typed.strip() else [],
+        }
+
+    elements: List[Dict[str, Any]] = []
+
+    header_lines, footer_lines = [], []
+    try:
+        for rel in doc.part.rels.values():
+            target = None
+            if "header" in rel.reltype:
+                target = header_lines
+            elif "footer" in rel.reltype:
+                target = footer_lines
+            if target is None:
+                continue
+            for p_elem in rel.target_part.element.xpath(".//w:p"):
+                t = _element_text(p_elem).strip()
+                if t and t not in target:
+                    target.append(t)
+    except Exception:
+        pass
+    if header_lines:
+        elements.append({"type": "header", "rendered_html": "<br/>".join(text_html(t) for t in header_lines)})
+
+    slots = find_content_slots(doc)
+    gap_starts = {s["position"]: s for s in slots if s["kind"] == "gap"}
+    gap_members = set()
+    for s in slots:
+        for el in s["_gap"]:
+            gap_members.add(id(el))
+
+    for s in slots:
+        if s["kind"] == "start":
+            elements.append(slot_element(s))
+
+    for idx, block in enumerate(_body_blocks(doc)):
+        if idx in gap_starts:
+            elements.append(slot_element(gap_starts[idx]))
+            continue
+        if id(block) in gap_members:
+            continue
+
+        name = _local(block)
+        if name == "tbl":
+            rows = []
+            for tr in block.iter(_w("tr")):
+                cells = []
+                for tc in tr.findall(_w("tc")):
+                    cell_text = "\n".join(
+                        _element_text(p) for p in tc.iter(_w("p"))
+                    ).strip()
+                    if any(h in cell_text for h in excluded):
+                        cell_text = ""
+                    cells.append(text_html(cell_text).replace("\n", "<br/>"))
+                rows.append(cells)
+            if rows:
+                elements.append({"type": "table", "rows": rows})
+            continue
+
+        txt = _element_text(block)
         if not txt.strip():
+            if block.xpath(".//w:drawing | .//w:pict | .//*[local-name()='AlternateContent']"):
+                elements.append({"type": "image"})
+            continue
+        if any(h in txt for h in excluded):
             continue
 
-        # Check if paragraph matches an excluded optional clause
-        if any(h and h in txt for h in excluded):
-            continue
-
-        style_name = p.style.name if p.style else "Normal"
+        para = Paragraph(block, doc.part) if name == "p" else None
+        style_name = "Normal"
+        align = ""
+        if para is not None:
+            try:
+                style_name = para.style.name if para.style else "Normal"
+            except Exception:
+                pass
+            try:
+                jc = block.find(f"{_w('pPr')}/{_w('jc')}")
+                align = (jc.get(_w("val")) if jc is not None else "") or ""
+            except Exception:
+                align = ""
         is_heading = "heading" in style_name.lower() or "title" in style_name.lower()
 
-        rendered_text = (
-            txt.replace('&', '&amp;')
-            .replace('<', '&lt;')
-            .replace('>', '&gt;')
-        )
-        for raw_k, val in sorted_reps:
-            if raw_k in txt:
-                clean_val = str(val).strip() if val is not None else ""
-                if signature_data_url and any(w in raw_k.lower() for w in ["signature", "stamp"]):
-                    # Ensure signature_data_url is a genuine data image URL
-                    if signature_data_url.startswith("data:image/"):
-                        sig_html = f'<img src="{signature_data_url}" alt="Digital Signature" class="inline-block h-8 max-w-[140px] border-b border-dashed border-teal-500 align-middle my-1" />'
-                        rendered_text = rendered_text.replace(raw_k, sig_html)
-                elif clean_val:
-                    escaped_val = (
-                        clean_val.replace('&', '&amp;')
-                        .replace('<', '&lt;')
-                        .replace('>', '&gt;')
-                    )
-                    safe_key = re.sub(r'[^a-zA-Z0-9_-]', '', raw_k)[:25]
-                    rendered_text = rendered_text.replace(
-                        raw_k,
-                        f'<span class="doc-filled" data-key="{safe_key}">{escaped_val}</span>'
-                    )
-
-        def format_remaining_token(m):
-            token = m.group(0)
-            return f'<span class="doc-placeholder">{token}</span>'
-
-        rendered_text = re.sub(r'\[([^\[\]\n\r]+)\]', format_remaining_token, rendered_text)
+        stripped = txt.strip()
+        block_value = reps.get(stripped)
+        if block_value and ("\n" in str(block_value)) and stripped.startswith("["):
+            # Multi-line value for a stand-alone placeholder -> show as paragraphs.
+            elements.append({
+                "type": "slot",
+                "slot_id": None,
+                "label": stripped,
+                "filled": True,
+                "blocks": render_content_blocks_html(str(block_value), sorted_reps, signature_data_url),
+            })
+            continue
 
         elements.append({
             "type": "paragraph",
             "style": style_name,
             "is_heading": is_heading,
+            "align": {"center": "center", "right": "right", "end": "right", "both": "justify"}.get(align, ""),
             "raw_text": txt,
-            "rendered_html": rendered_text
+            "rendered_html": text_html(txt).replace("\n", "<br/>"),
         })
+
+    for s in slots:
+        if s["kind"] == "end":
+            elements.append(slot_element(s))
+
+    if footer_lines:
+        elements.append({"type": "footer", "rendered_html": "<br/>".join(text_html(t) for t in footer_lines)})
 
     return elements

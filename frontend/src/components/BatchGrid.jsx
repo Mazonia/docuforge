@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Plus, 
   Trash2, 
@@ -37,8 +37,17 @@ export default function BatchGrid({
   setGlobalSignature
 }) {
   const { addToast } = useToast();
-  const [batchTitle, setBatchTitle] = useState('Vanguard_Orbital_Ranger_Batch');
-  const [format, setFormat] = useState('both');
+  const isDemo = /nova vanguard|space ranger/i.test(template?.filename || '');
+  const defaultBatchTitle = () => isDemo
+    ? 'Vanguard_Orbital_Ranger_Batch'
+    : `${(template?.filename || 'Documents').replace(/\.(docx|pdf)$/i, '').replace(/\s+/g, '_')}_Batch`;
+  const [batchTitle, setBatchTitle] = useState(defaultBatchTitle);
+  const [format, setFormat] = useState(template?.browser_mode ? 'docx' : 'both');
+
+  useEffect(() => {
+    setBatchTitle(defaultBatchTitle());
+    setFormat(template?.browser_mode ? 'docx' : 'both');
+  }, [template?.filepath]);
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
   const [isSigModalOpen, setIsSigModalOpen] = useState(false);
   const [isFormulaModalOpen, setIsFormulaModalOpen] = useState(false);
@@ -719,9 +728,9 @@ export default function BatchGrid({
                 color: 'var(--text-primary)'
               }}
             >
-              <option value="both">Both DOCX & Native PDF</option>
-              <option value="pdf">PDF Only</option>
-              <option value="docx">Word (.docx) Only</option>
+              {!template?.browser_mode && <option value="both">Both DOCX & Native PDF</option>}
+              {!template?.browser_mode && <option value="pdf">PDF Only</option>}
+              <option value="docx">Word (.docx){template?.browser_mode ? '' : ' Only'}</option>
             </select>
           </div>
         </div>
@@ -780,7 +789,7 @@ export default function BatchGrid({
             <div className="flex items-center space-x-3">
               <a
                 href={batchResult.zip_download_url}
-                download
+                download={batchResult.zip_filename || true}
                 className="btn-tactile text-xs font-semibold px-4 py-2.5 rounded-xl flex items-center space-x-2 shadow-sm"
                 style={{
                   backgroundColor: 'var(--color-secondary)',
@@ -791,7 +800,7 @@ export default function BatchGrid({
                 <span>Download All (.ZIP Bundle)</span>
               </a>
 
-              <button
+              {!batchResult.browser && <button
                 type="button"
                 onClick={onOpenFolder}
                 className="btn-tactile text-xs font-medium px-3.5 py-2.5 rounded-xl border flex items-center space-x-1.5"
@@ -803,7 +812,7 @@ export default function BatchGrid({
               >
                 <FolderOpen className="w-4 h-4" />
                 <span>Open Folder</span>
-              </button>
+              </button>}
             </div>
 
           </div>
@@ -827,8 +836,8 @@ export default function BatchGrid({
                     <div className="flex items-center space-x-1 shrink-0">
                       {r.docx && (
                         <a
-                          href={`/api/download/${r.docx}`}
-                          download
+                          href={r.docx_url || `/api/download/${r.docx}`}
+                          download={r.docx_url ? r.docx : true}
                           className="px-2 py-0.5 rounded text-[10px] font-bold border transition-colors hover:bg-slate-100 dark:hover:bg-slate-800"
                           style={{ color: 'var(--color-primary)', borderColor: 'var(--border-color)' }}
                         >

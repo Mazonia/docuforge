@@ -16,6 +16,13 @@ It replaces fragile legacy Mail Merge tools with **run-safe OpenXML AST substitu
 
 ## 🌟 Key Features
 
+0. **Write Into Any Template (blank letterheads included)**:
+   - Upload any `.docx`, whether it's an empty letterhead or a document that already has text. DocuForge finds the **writable spaces**: the blank body of a letterhead, blank lines between paragraphs (e.g. between *“Dear Sir,”* and *“Yours faithfully,”*), and the start / end of the document.
+   - Type into the **Write into your template** panel, or click a **✎ Write here** marker in the live preview. Your text is placed in that spot with the template's own font, size, indentation and spacing, exactly as if you had typed it in Word. Logos, headers, footers and section breaks are left untouched.
+   - Light formatting: blank line = new paragraph, `**bold**`, `*italic*`, `# Heading`, `- bullets`, `1. numbered` items.
+   - Type `[Client Name]` (any `[Field]`) inside your text and it becomes a fill-in field, so one body text can be personalized for every row in the batch grid.
+   - Multi-line values for a placeholder that sits on its own line (e.g. `[Body]`) become real paragraphs; inline placeholders get proper line breaks.
+
 1. **Smart Bracket Placeholder Scanner (`[...]`)**:
    - Recursively inspects Word `.docx` documents across all paragraphs, tables, headers, and footers.
    - Detects dynamic fields: e.g. `[Business Name]`, `[Title and Last Name]`, `[service type]`, `[amount]`, `[payout timing]`.
@@ -106,6 +113,8 @@ Open your browser at **`http://127.0.0.1:8000`**.
 Experience DocuForge Studio directly in any modern browser without installing local dependencies:
 👉 **[https://mazonia.github.io/docuforge/](https://mazonia.github.io/docuforge/)**
 
+The online version runs a full in-browser Word engine (`frontend/src/docxEngine.js`): upload a `.docx`, fill fields, write into the template and download the finished `.docx` (single or batch `.zip`). Nothing is uploaded anywhere. PDF export and realistic page rendering need the local app because they use Microsoft Word.
+
 ---
 
 ## 📁 Repository Structure
@@ -128,6 +137,7 @@ docuforge/
 │   │   │   ├── Header.jsx              # App bar, theme toggle, drawer & signature triggers
 │   │   │   ├── AboutModal.jsx          # About DocuForge, AEO/GEO FAQ & architecture
 │   │   │   ├── FileDropzone.jsx        # Template upload for DOCX and PDF
+│   │   │   ├── ContentComposer.jsx     # "Write into your template" free-text panel
 │   │   │   ├── SingleForm.jsx          # Single document form with formula calculator & clauses
 │   │   │   ├── BatchGrid.jsx           # Multi-client spreadsheet grid with batch formulas & email
 │   │   │   ├── DocumentPreview.jsx     # Interactive live, raw & realistic preview with budget guard
@@ -137,6 +147,7 @@ docuforge/
 │   │   │   ├── EmailDispatchModal.jsx  # Local SMTP email dispatcher with personalized variables
 │   │   │   ├── TemplateDrawer.jsx      # Multi-template drawer retaining recipient data
 │   │   │   └── WelcomeFeatures.jsx     # Capabilities & demo template launcher
+│   │   ├── docxEngine.js               # In-browser scan / preview / .docx generation (mirrors processor.py)
 │   │   ├── demoData.js                 # Offline demo dataset for GitHub Pages
 │   │   ├── App.jsx                     # Root state & responsive layout
 │   │   └── index.css                   # Executive palette (#00CED1) & tactile CSS
@@ -146,7 +157,8 @@ docuforge/
 │   ├── index.html                      # SEO, AEO & GEO JSON-LD schemas
 │   └── vite.config.js
 ├── tests/
-│   └── test_security_and_features.py   # Pytest security and functional test suite
+│   ├── test_security_and_features.py   # Pytest security and functional test suite
+│   └── test_content_insertion.py       # Writing free text into blank / filled templates
 ├── LICENSE                  # MIT License (Mazonia 2026)
 ├── run.py                   # Python launcher
 ├── start.bat                # Windows one-click runner

@@ -33,17 +33,20 @@ export default function SingleForm({
   signatureDataUrl,
   setSignatureDataUrl,
   hiddenClauses = [],
-  setHiddenClauses
+  setHiddenClauses,
+  composer = null
 }) {
-  const [docTitle, setDocTitle] = useState('Vanguard Mission - Aegis Recon');
-  const [format, setFormat] = useState('both');
+  const isDemo = /nova vanguard|space ranger/i.test(template?.filename || '');
+  const defaultTitle = (name) => (name || 'Document').replace(/\.(docx|pdf)$/i, '').replace(/[_]+/g, ' ').trim();
+  const [docTitle, setDocTitle] = useState(isDemo ? 'Vanguard Mission - Aegis Recon' : defaultTitle(template?.filename));
+  const [format, setFormat] = useState(template?.browser_mode ? 'docx' : 'both');
   const [showSnippets, setShowSnippets] = useState({});
-  const [conditionalModes, setConditionalModes] = useState({});
   const [isSigModalOpen, setIsSigModalOpen] = useState(false);
   const [isFormulaModalOpen, setIsFormulaModalOpen] = useState(false);
   const [calculationCount, setCalculationCount] = useState(0);
 
   const placeholders = template?.placeholders || [];
+  const clauseFields = placeholders.filter(p => p.is_clause);
 
   // Selective Formula Application from Modal
   const handleApplyCalculation = ({ targetRaw, value, baseRaw, modifierRaw }) => {
@@ -64,18 +67,11 @@ export default function SingleForm({
     );
   };
 
-  // When amount or X changes, auto-update conditional clauses if linked
+  // New template -> fresh output name and a format the current mode can produce.
   useEffect(() => {
-    placeholders.forEach(field => {
-      if (field.is_conditional && conditionalModes[field.raw] === 'option_1') {
-        const amountVal = replacements['[amount]'] || '45,000';
-        const formatted = `carries an auxiliary warp-cell surcharge of ${amountVal} Credits`;
-        if (replacements[field.raw] !== formatted) {
-          setReplacements(prev => ({ ...prev, [field.raw]: formatted }));
-        }
-      }
-    });
-  }, [replacements['[amount]'], conditionalModes]);
+    setDocTitle(isDemo ? 'Vanguard Mission - Aegis Recon' : defaultTitle(template?.filename));
+    setFormat(template?.browser_mode ? 'docx' : 'both');
+  }, [template?.filepath]);
 
   // Built-in Space Ranger Presets
   const presets = [
@@ -137,23 +133,15 @@ export default function SingleForm({
     setReplacements(preset.data);
   };
 
+  // "[a] of [amount]" -> "a of 45,000" using current values, to match a stored choice.
+  const resolveOption = (opt) => String(opt).replace(/\[([^[\]]+)\]/g, (m) => (replacements[m] ? String(replacements[m]) : m));
+  const matchOption = (val, options = []) => options.find(o => o === val || resolveOption(o) === val);
+
   const handleInputChange = (rawKey, val) => {
     setReplacements(prev => ({
       ...prev,
       [rawKey]: val
     }));
-  };
-
-  const handleConditionalChoice = (rawKey, choiceType, customValue) => {
-    setConditionalModes(prev => ({ ...prev, [rawKey]: choiceType }));
-    if (choiceType === 'is_free') {
-      handleInputChange(rawKey, 'is free');
-    } else if (choiceType === 'fee') {
-      const amountVal = replacements['[amount]'] || '150.00';
-      handleInputChange(rawKey, `carries a setup fee of GHS ${amountVal}`);
-    } else if (choiceType === 'custom') {
-      handleInputChange(rawKey, customValue || '');
-    }
   };
 
   const handleFillDefaults = () => {
@@ -203,12 +191,12 @@ export default function SingleForm({
       />
       
       {/* Presets & Actions Bar */}
-      <div className="p-4 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs"
+      <div className="p-4 rounded-xl border flex flex-col gap-3 shadow-xs"
         style={{
           backgroundColor: 'var(--bg-card)',
           borderColor: 'var(--border-color)'
         }}>
-        <div className="flex items-center space-x-2">
+        {isDemo && <div className="flex flex-wrap items-center gap-2">
           <Sparkles className="w-4 h-4" style={{ color: 'var(--color-primary)' }} />
           <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
             Quick Presets:
@@ -230,9 +218,9 @@ export default function SingleForm({
               </button>
             ))}
           </div>
-        </div>
+        </div>}
 
-        <div className="flex items-center space-x-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Calculate Formulas Button (Opens Selective Formula Modal) */}
           <button
             type="button"
@@ -336,49 +324,56 @@ export default function SingleForm({
                 color: 'var(--text-primary)'
               }}
             >
-              <option value="both">Both DOCX & Native PDF</option>
-              <option value="pdf">PDF Only</option>
-              <option value="docx">Word (.docx) Only</option>
+              {!template?.browser_mode && <option value="both">Both DOCX & Native PDF</option>}
+              {!template?.browser_mode && <option value="pdf">PDF Only</option>}
+              <option value="docx">Word (.docx){template?.browser_mode ? '' : ' Only'}</option>
             </select>
           </div>
 
         </div>
 
-        {/* Smart Conditional Clauses (Include / Exclude - Suggestion 4) */}
-        <div className="p-4 rounded-2xl border bg-slate-950/40 border-slate-800 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-              <EyeOff size={13} className="text-[#00CED1]" /> Optional Paragraph & Clause Guards
-            </span>
-            <span className="text-[11px] text-slate-500">Toggle inclusion in generated doc</span>
+        {/* Writable spaces: free text placed into the template */}
+        {composer}
+
+        {/* Optional clauses: drop the whole paragraph that contains a [clause] */}
+        {clauseFields.length > 0 && (
+          <div className="p-4 rounded-2xl border space-y-2"
+            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
+                <EyeOff size={13} style={{ color: 'var(--color-primary)' }} /> Optional Paragraphs & Clauses
+              </span>
+              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Click to leave a clause's paragraph out</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              {clauseFields.map(field => {
+                const isExcluded = hiddenClauses.includes(field.raw);
+                return (
+                  <button
+                    type="button"
+                    key={field.raw}
+                    onClick={() => toggleClause(field.raw)}
+                    className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 text-left cursor-pointer transition-all ${
+                      isExcluded ? 'line-through opacity-75' : ''
+                    }`}
+                    style={{
+                      backgroundColor: isExcluded ? 'rgba(244, 63, 94, 0.08)' : 'var(--bg-subtle)',
+                      borderColor: isExcluded ? 'rgba(244, 63, 94, 0.35)' : 'var(--border-color)',
+                      color: 'var(--text-primary)'
+                    }}
+                  >
+                    <span className="text-xs font-medium truncate">{field.label || field.key}</span>
+                    {!isExcluded ? (
+                      <span className="text-[10px] font-bold text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded shrink-0">Included</span>
+                    ) : (
+                      <span className="text-[10px] font-bold text-rose-500 bg-rose-500/15 px-2 py-0.5 rounded shrink-0">Excluded</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-            {[
-              { id: 'warp_cell', label: 'Auxiliary Warp-Cell Surcharge Clause' },
-              { id: 'spaceport_fee', label: 'Spaceport Logistics Demolition Fee Clause' }
-            ].map(clause => {
-              const isExcluded = hiddenClauses.includes(clause.label);
-              return (
-                <div
-                  key={clause.id}
-                  onClick={() => toggleClause(clause.label)}
-                  className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
-                    !isExcluded 
-                      ? 'bg-slate-900 border-slate-700 text-slate-200' 
-                      : 'bg-rose-500/10 border-rose-500/30 text-rose-300 line-through opacity-75'
-                  }`}
-                >
-                  <span className="text-xs font-medium">{clause.label}</span>
-                  {!isExcluded ? (
-                    <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">Included</span>
-                  ) : (
-                    <span className="text-[10px] font-bold text-rose-400 bg-rose-500/20 px-2 py-0.5 rounded">Excluded</span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        )}
 
         {/* Dynamic Fields List */}
         <div className="rounded-2xl border p-5 shadow-xs space-y-4"
@@ -401,6 +396,15 @@ export default function SingleForm({
             </span>
           </div>
 
+          {placeholders.length === 0 && (
+            <div className="p-4 rounded-xl border border-dashed text-xs leading-relaxed"
+              style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
+              No <code className="font-mono">[bracket]</code> fields in this template, which is fine.
+              Type your content in <strong>Write into your template</strong> above. To fill something in
+              per document, type it as <code className="font-mono">[Field Name]</code> in your text and it appears here.
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {placeholders.map((field) => {
               const val = replacements[field.raw] !== undefined ? replacements[field.raw] : '';
@@ -413,7 +417,7 @@ export default function SingleForm({
                 <div 
                   key={field.raw} 
                   className={`p-3.5 rounded-xl border transition-all ${
-                    isClause ? 'md:col-span-2' : ''
+                    isClause || field.multiline ? 'md:col-span-2' : ''
                   }`}
                   style={{
                     backgroundColor: 'var(--bg-subtle)',
@@ -429,6 +433,12 @@ export default function SingleForm({
                           {field.occurrences}x in doc
                         </span>
                       )}
+                      {field.from_text && (
+                        <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-md"
+                          style={{ backgroundColor: 'var(--color-primary-light)', color: 'var(--color-primary)' }}>
+                          From your text
+                        </span>
+                      )}
                       {field.is_custom && (
                         <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-md"
                           style={{ backgroundColor: 'var(--color-primary-light)', color: 'var(--color-primary)' }}>
@@ -438,7 +448,7 @@ export default function SingleForm({
                       {isConditional && (
                         <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-md"
                           style={{ backgroundColor: 'var(--color-secondary-light)', color: 'var(--color-secondary)' }}>
-                          Conditional (2 Options)
+                          Choice ({(field.options || []).length} options)
                         </span>
                       )}
                     </label>
@@ -481,31 +491,21 @@ export default function SingleForm({
                     <div className="space-y-2">
                       <div className="flex flex-col sm:flex-row gap-2">
                         <select
-                          value={
-                            val.startsWith('is fully subsidized') 
-                              ? 'subsidized' 
-                              : val.startsWith('carries an auxiliary') 
-                                ? 'surcharge' 
-                                : 'custom'
-                          }
+                          value={matchOption(val, field.options) ?? '__custom'}
                           onChange={(e) => {
-                            if (e.target.value === 'subsidized') {
-                              handleInputChange(field.raw, 'is fully subsidized by Galactic Council');
-                            } else if (e.target.value === 'surcharge') {
-                              const amountVal = replacements['[amount]'] || '45,000';
-                              handleInputChange(field.raw, `carries an auxiliary warp-cell surcharge of ${amountVal} Credits`);
-                            }
+                            if (e.target.value !== '__custom') handleInputChange(field.raw, e.target.value);
                           }}
-                          className="text-xs px-3 py-2 rounded-lg border focus:outline-none transition-all font-medium cursor-pointer"
+                          className="w-full text-xs px-3 py-2 rounded-lg border focus:outline-none transition-all font-medium cursor-pointer"
                           style={{
                             backgroundColor: 'var(--bg-card)',
                             borderColor: 'var(--border-color)',
                             color: 'var(--text-primary)'
                           }}
                         >
-                          <option value="surcharge">Option 1: Auxiliary Warp-Cell Surcharge ({replacements['[amount]'] || '45,000'} Credits)</option>
-                          <option value="subsidized">Option 2: Fully Subsidized by Galactic Council</option>
-                          <option value="custom">Custom Condition / Clause...</option>
+                          {(field.options || []).map((opt, i) => (
+                            <option key={i} value={opt}>Option {i + 1}: {(r => (r.length > 90 ? `${r.slice(0, 88)}…` : r))(resolveOption(opt))}</option>
+                          ))}
+                          <option value="__custom">Custom wording…</option>
                         </select>
                       </div>
 
@@ -523,13 +523,15 @@ export default function SingleForm({
                         }}
                       />
                     </div>
-                  ) : isClause ? (
+                  ) : isClause || field.multiline ? (
                     <textarea
-                      rows={2}
+                      rows={isClause ? 2 : 4}
                       value={val}
                       onChange={(e) => handleInputChange(field.raw, e.target.value)}
-                      placeholder={`Enter custom clause or leave default: ${field.suggested}`}
-                      className="w-full text-xs px-3 py-2 rounded-lg border focus:outline-none transition-all"
+                      placeholder={isClause
+                        ? `Enter custom clause or leave default: ${field.suggested}`
+                        : `Type ${field.label || field.key}… (blank line = new paragraph, - bullets, **bold**)`}
+                      className="w-full text-xs leading-relaxed px-3 py-2 rounded-lg border focus:outline-none transition-all resize-y"
                       style={{
                         backgroundColor: 'var(--bg-card)',
                         borderColor: 'var(--border-color)',
@@ -558,7 +560,9 @@ export default function SingleForm({
           {/* Submit CTA */}
           <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4">
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Generates pixel-perfect document using native Word layout and exports directly to PDF.
+              {template?.browser_mode
+                ? 'Builds the Word document right here in your browser. Your template’s layout, fonts and letterhead are kept.'
+                : 'Generates the document with native Word layout and exports directly to PDF.'}
             </p>
 
             <button
@@ -573,7 +577,7 @@ export default function SingleForm({
               {isGenerating ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>Generating Word & PDF...</span>
+                  <span>{format === 'docx' ? 'Building Word document...' : 'Generating Word & PDF...'}</span>
                 </>
               ) : (
                 <>
@@ -606,6 +610,11 @@ export default function SingleForm({
                 <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
                   Ready for client distribution: <span className="font-semibold">{generationResult.title}</span>
                 </p>
+                {generationResult.browser && (
+                  <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>
+                    Need a PDF? Open the .docx in Word and use Save as PDF, or run the desktop app (<code className="font-mono">python run.py</code>) for one-click PDF export.
+                  </p>
+                )}
               </div>
             </div>
 
@@ -613,7 +622,7 @@ export default function SingleForm({
               {generationResult.docx_download_url && (
                 <a
                   href={generationResult.docx_download_url}
-                  download
+                  download={generationResult.docx_filename || true}
                   className="btn-tactile text-xs font-semibold px-3.5 py-2 rounded-xl border flex items-center space-x-1.5 shadow-xs"
                   style={{
                     backgroundColor: 'var(--bg-card)',
@@ -659,6 +668,7 @@ export default function SingleForm({
                 </div>
               )}
 
+              {!generationResult.browser && (
               <button
                 type="button"
                 onClick={onOpenFolder}
@@ -673,6 +683,7 @@ export default function SingleForm({
                 <FolderOpen className="w-3.5 h-3.5" />
                 <span>Open Folder</span>
               </button>
+              )}
             </div>
 
           </div>

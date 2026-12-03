@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { UploadCloud, FileType, CheckCircle, RefreshCw, Layers, AlignLeft, Sparkles, Plus } from 'lucide-react';
+import { UploadCloud, FileType, RefreshCw, Layers, AlignLeft, Plus, PenLine } from 'lucide-react';
 
-export default function FileDropzone({ template, onFileUpload, isUploading, onReset, onOpenAddPlaceholderModal }) {
+export default function FileDropzone({ template, onFileUpload, isUploading, onReset, onOpenAddPlaceholderModal, writableCount = 0 }) {
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -78,6 +78,15 @@ export default function FileDropzone({ template, onFileUpload, isUploading, onRe
                   <Layers className="w-3.5 h-3.5" />
                   <span>{template.placeholders?.length || 0} Dynamic Placeholders</span>
                 </span>
+                {writableCount > 0 && (
+                  <>
+                    <span>•</span>
+                    <span className="flex items-center space-x-1 font-medium" style={{ color: 'var(--color-primary)' }}>
+                      <PenLine className="w-3.5 h-3.5" />
+                      <span>{template.is_blank_body ? 'Blank body, ready for your text' : `${writableCount} writable space${writableCount === 1 ? '' : 's'}`}</span>
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -159,12 +168,12 @@ export default function FileDropzone({ template, onFileUpload, isUploading, onRe
       </div>
 
       <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-        {isUploading ? 'Analyzing Template & Extracting Placeholders...' : 'Upload Word Document or PDF'}
+        {isUploading ? 'Analyzing template...' : 'Upload a Word document or PDF template'}
       </h3>
 
       <p className="text-xs max-w-md mx-auto mt-1.5" style={{ color: 'var(--text-secondary)' }}>
-        Drag and drop your <span className="font-semibold">.docx</span> or <span className="font-semibold">.pdf</span> template here.
-        All bracketed fields like <code className="px-1.5 py-0.5 rounded text-[11px] font-mono bg-amber-500/10 text-amber-600 dark:text-amber-400">[Client Name]</code> will be automatically extracted.
+        Drag and drop your <span className="font-semibold">.docx</span> or <span className="font-semibold">.pdf</span> here. It can be a blank letterhead or a document with text.
+        Fields like <code className="px-1.5 py-0.5 rounded text-[11px] font-mono bg-amber-500/10 text-amber-600 dark:text-amber-400">[Client Name]</code> become fill-in boxes, and you get a space to type your own text into the template.
       </p>
 
       <div className="mt-5 flex items-center justify-center space-x-2">

@@ -113,9 +113,20 @@ def test_xss_prevention_in_html_preview():
         elements = render_html_preview(sample_path, replacements={
             "[Ranger Unit Name]": "<script>alert('xss')</script>"
         })
-        for el in elements:
+        for html in _all_preview_html(elements):
             # Script tags must be escaped into &lt;script&gt;
-            assert "<script>" not in el["rendered_html"]
-            if "alert('xss')" in el["rendered_html"]:
-                assert "&lt;script&gt;" in el["rendered_html"]
+            assert "<script>" not in html
+            if "alert('xss')" in html:
+                assert "&lt;script&gt;" in html
+
+
+def _all_preview_html(elements):
+    for el in elements:
+        if el.get("rendered_html"):
+            yield el["rendered_html"]
+        for block in el.get("blocks", []):
+            yield block["html"]
+        for row in el.get("rows", []):
+            for cell in row:
+                yield cell
 

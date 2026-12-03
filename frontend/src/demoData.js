@@ -58,3 +58,6 @@ export const DEMO_TEMPLATE = {
   ]
 };
 
+
+// Real sample shipped in public/samples so the static (GitHub Pages) build can load it.
+export const DEMO_SAMPLE_FILE = 'Nova Vanguard Space Ranger Contract.docx';

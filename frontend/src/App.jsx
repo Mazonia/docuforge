@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import JSZip from 'jszip';
 import Header from './components/Header';
 import FileDropzone from './components/FileDropzone';
 import SingleForm from './components/SingleForm';
@@ -10,8 +11,14 @@ import AboutModal from './components/AboutModal';
 import WelcomeFeatures from './components/WelcomeFeatures';
 import TemplateDrawer from './components/TemplateDrawer';
 import SignatureModal from './components/SignatureModal';
-import { DEMO_TEMPLATE } from './demoData';
-import { parseDocxInBrowser } from './clientDocxParser';
+import ContentComposer from './components/ContentComposer';
+import { DEMO_TEMPLATE, DEMO_SAMPLE_FILE } from './demoData';
+import {
+  loadTemplateInBrowser,
+  generateDocxInBrowser,
+  isBrowserTemplate,
+  extractPlaceholders
+} from './docxEngine';
 import { useToast } from './components/ToastProvider';
 import { 
   FileText, 
@@ -57,6 +64,11 @@ export default function App() {
 
   // Reusable Presets & Template Drawer (Suggestion 7)
   const [isTemplateDrawerOpen, setIsTemplateDrawerOpen] = useState(false);
+
+  // Free text typed into the template's writable spaces: { slotId: text }
+  const [insertions, setInsertions] = useState({});
+  const [activeSlotId, setActiveSlotId] = useState(null);
+  const [composerFocusSignal, setComposerFocusSignal] = useState(0);
 
   // Add Custom Placeholder State
   const [isAddPlaceholderOpen, setIsAddPlaceholderOpen] = useState(false);
@@ -131,13 +143,25 @@ export default function App() {
       } catch (err) {
         console.warn("Backend not detected, activating offline browser client mode.");
       }
-      // Instant offline / GitHub Pages demo mode fallback!
-      setupTemplate(DEMO_TEMPLATE, true);
+      // Offline / GitHub Pages: load the bundled sample through the in-browser engine.
+      try {
+        const resp = await fetch(`./samples/${encodeURIComponent(DEMO_SAMPLE_FILE)}`);
+        if (!resp.ok) throw new Error('sample missing');
+        const blob = await resp.blob();
+        const file = new File([blob], DEMO_SAMPLE_FILE, { type: blob.type });
+        setupTemplate(await loadTemplateInBrowser(file), true);
+      } catch (err) {
+        setupTemplate(DEMO_TEMPLATE, true);
+      }
     }
   };
 
   const setupTemplate = (templateData, isDefaultSpace = false) => {
     setTemplate(templateData);
+    setInsertions({});
+    setHiddenClauses([]);
+    const slots = templateData.content_slots || [];
+    setActiveSlotId((slots.find(s => s.primary) || slots[0])?.id || null);
 
     const initialReplacements = {};
     if (isDefaultSpace) {
@@ -249,12 +273,19 @@ export default function App() {
       // Backend unavailable; continue to browser-native parser
     }
 
-    // 2. Client-side browser parser fallback (works 100% on GitHub Pages & offline)
+    // 2. In-browser engine fallback (GitHub Pages & offline): scan, preview and generate locally
     try {
       if (file.name.toLowerCase().endsWith('.docx')) {
-        const clientParsed = await parseDocxInBrowser(file);
+        const clientParsed = await loadTemplateInBrowser(file);
         setupTemplate(clientParsed, false);
-        addToast(`Parsed "${file.name}" in browser. All ${clientParsed.placeholders.length} bracket variables extracted!`, 'success');
+        const fields = clientParsed.placeholders.length;
+        const spaces = clientParsed.content_slots.length;
+        addToast(
+          clientParsed.is_blank_body
+            ? `"${file.name}" loaded. It's a blank template, so type your text in "Write into your template".`
+            : `"${file.name}" loaded: ${fields} field${fields === 1 ? '' : 's'} and ${spaces} writable space${spaces === 1 ? '' : 's'}.`,
+          'success'
+        );
       } else {
         addToast("In-browser parsing supports Microsoft Word (.docx) templates. Please upload a .docx file.", "warning");
       }
@@ -265,9 +296,38 @@ export default function App() {
     }
   };
 
-  const handleGenerateSingle = async (payload) => {
+  const safeFileName = (name, fallback) =>
+    (String(name || '').replace(/[^a-zA-Z0-9 ._-]/g, '').trim().slice(0, 100) || fallback);
+
+  const handleGenerateSingle = async (formPayload) => {
+    const payload = { ...formPayload, insertions };
     setIsGeneratingSingle(true);
     setSingleResult(null);
+
+    if (isBrowserTemplate(template)) {
+      try {
+        const blob = await generateDocxInBrowser(template.filepath, {
+          replacements: payload.replacements,
+          hiddenClauses: payload.hidden_clauses,
+          insertions
+        });
+        const title = safeFileName(payload.doc_title, 'Document');
+        setSingleResult({
+          success: true,
+          browser: true,
+          title,
+          docx_filename: `${title}.docx`,
+          docx_download_url: URL.createObjectURL(blob)
+        });
+        addToast('Word document built in your browser and ready to download.', 'success');
+      } catch (err) {
+        addToast(`Could not build the document: ${err.message}`, 'error');
+      } finally {
+        setIsGeneratingSingle(false);
+      }
+      return;
+    }
+
     try {
       const resp = await fetch('/api/generate/single', {
         method: 'POST',
@@ -285,9 +345,47 @@ export default function App() {
     }
   };
 
-  const handleGenerateBatch = async (payload) => {
+  const handleGenerateBatch = async (gridPayload) => {
+    const payload = { ...gridPayload, insertions, hidden_clauses: hiddenClauses };
     setIsGeneratingBatch(true);
     setBatchResult(null);
+
+    if (isBrowserTemplate(template)) {
+      try {
+        const zip = new JSZip();
+        const batchSlug = safeFileName(payload.batch_title, 'DocuForge_Batch');
+        const records = [];
+        for (const [idx, rec] of payload.records.entries()) {
+          const blob = await generateDocxInBrowser(template.filepath, {
+            replacements: rec.replacements,
+            hiddenClauses,
+            insertions
+          });
+          const label = safeFileName(rec.label, `Recipient_${idx + 1}`);
+          const name = `${String(idx + 1).padStart(2, '0')}_${label}.docx`;
+          zip.file(name, blob);
+          records.push({ id: rec.id, label: rec.label || label, docx: name, docx_url: URL.createObjectURL(blob), pdf: null, replacements: rec.replacements });
+        }
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        setBatchResult({
+          success: true,
+          browser: true,
+          batch_title: batchSlug,
+          total_records: records.length,
+          total_files: records.length,
+          zip_filename: `${batchSlug}.zip`,
+          zip_download_url: URL.createObjectURL(zipBlob),
+          records
+        });
+        addToast(`Built ${records.length} Word documents in your browser.`, 'success');
+      } catch (err) {
+        addToast(`Batch build failed: ${err.message}`, 'error');
+      } finally {
+        setIsGeneratingBatch(false);
+      }
+      return;
+    }
+
     try {
       const resp = await fetch('/api/generate/batch', {
         method: 'POST',
@@ -343,6 +441,36 @@ export default function App() {
     })));
   };
 
+  // Fields typed into free text (e.g. "[Client Name]") become fill-in fields too.
+  const effectiveTemplate = useMemo(() => {
+    if (!template) return template;
+    const typed = Object.values(insertions).filter(Boolean).join('\n');
+    if (!typed.includes('[')) return template;
+    const known = new Set((template.placeholders || []).map(p => p.raw));
+    const extra = extractPlaceholders(typed)
+      .filter(p => !p.is_clause && !known.has(p.raw))
+      .map(p => ({ ...p, from_text: true, occurrences: typed.split(p.raw).length - 1, snippets: [] }));
+    return extra.length ? { ...template, placeholders: [...(template.placeholders || []), ...extra] } : template;
+  }, [template, insertions]);
+
+  const handleSelectSlot = (slotId) => {
+    if (!slotId) return;
+    setActiveSlotId(slotId);
+    setComposerFocusSignal(n => n + 1);
+  };
+
+  const composer = (compact) => (
+    <ContentComposer
+      template={effectiveTemplate}
+      insertions={insertions}
+      setInsertions={setInsertions}
+      activeSlotId={activeSlotId}
+      setActiveSlotId={setActiveSlotId}
+      focusSignal={composerFocusSignal}
+      compact={compact}
+    />
+  );
+
   const handleOpenAddPlaceholderWithText = (text) => {
     setInitialCustomText(text);
     setIsAddPlaceholderOpen(true);
@@ -381,6 +509,7 @@ export default function App() {
           onFileUpload={handleFileUpload}
           isUploading={isUploading}
           onReset={() => setTemplate(null)}
+          writableCount={template?.content_slots?.length || 0}
           onOpenAddPlaceholderModal={() => setIsAddPlaceholderOpen(true)}
         />
 
@@ -441,7 +570,9 @@ export default function App() {
               <div className="flex items-center space-x-3 text-xs" style={{ color: 'var(--text-muted)' }}>
                 <span className="flex items-center space-x-1">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                  <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>Word Native COM PDF</span>
+                  <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    {template.browser_mode ? 'In-browser Word engine' : 'Word Native COM PDF'}
+                  </span>
                 </span>
                 <span>•</span>
                 <span>Run-Safe Substitution</span>
@@ -456,7 +587,8 @@ export default function App() {
               <div className={activeTab === 'batch' ? 'xl:col-span-8 space-y-6' : 'xl:col-span-7 space-y-6'}>
                 {activeTab === 'single' ? (
                   <SingleForm
-                    template={template}
+                    template={effectiveTemplate}
+                    composer={composer(false)}
                     replacements={singleReplacements}
                     setReplacements={setSingleReplacements}
                     onGenerate={handleGenerateSingle}
@@ -470,8 +602,10 @@ export default function App() {
                     setHiddenClauses={setHiddenClauses}
                   />
                 ) : (
+                  <>
+                  {composer(true)}
                   <BatchGrid
-                    template={template}
+                    template={effectiveTemplate}
                     rows={batchRows}
                     setRows={setBatchRows}
                     activeRowIndex={activeBatchRowIndex}
@@ -485,13 +619,17 @@ export default function App() {
                     globalSignature={signatureDataUrl}
                     setGlobalSignature={setSignatureDataUrl}
                   />
+                  </>
                 )}
               </div>
 
               {/* Right Column: Live & Realistic Document Preview */}
               <div className={activeTab === 'batch' ? 'xl:col-span-4 sticky top-20' : 'xl:col-span-5 sticky top-20'}>
                 <DocumentPreview
-                  template={template}
+                  template={effectiveTemplate}
+                  insertions={insertions}
+                  activeSlotId={activeSlotId}
+                  onSelectSlot={handleSelectSlot}
                   replacements={activePreviewReplacements}
                   activeLabel={activePreviewLabel}
                   hiddenClauses={hiddenClauses}
