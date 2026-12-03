@@ -23,6 +23,12 @@ It replaces fragile legacy Mail Merge tools with **run-safe OpenXML AST substitu
    - Type `[Client Name]` (any `[Field]`) inside your text and it becomes a fill-in field, so one body text can be personalized for every row in the batch grid.
    - Multi-line values for a placeholder that sits on its own line (e.g. `[Body]`) become real paragraphs; inline placeholders get proper line breaks.
 
+0b. **PDF Templates That Keep Their Design**:
+   - Upload a PDF letterhead, letter, form or certificate. Each page's artwork (logos, colour bands, patterns, signatures, stamps, QR codes and the letterhead's own contact lines) is kept pixel-for-pixel as a background behind the text, at the original page size.
+   - Body text and every `[Placeholder]` become real, editable Word text at the same position, size, weight and colour. Common PDF fonts are mapped to metric-compatible Windows fonts (Times / Nimbus Roman → Times New Roman, Helvetica → Arial, ...) so lines and pages don't grow.
+   - Empty areas become writable spaces, and margins are fitted to the empty part of the page, so typed text never runs over the artwork.
+   - Works in the local app and fully in the browser on the online demo (via pdf.js). Password-protected or broken PDFs get a clear message.
+
 1. **Smart Bracket Placeholder Scanner (`[...]`)**:
    - Recursively inspects Word `.docx` documents across all paragraphs, tables, headers, and footers.
    - Detects dynamic fields: e.g. `[Business Name]`, `[Title and Last Name]`, `[service type]`, `[amount]`, `[payout timing]`.
@@ -113,7 +119,7 @@ Open your browser at **`http://127.0.0.1:8000`**.
 Experience DocuForge Studio directly in any modern browser without installing local dependencies:
 👉 **[https://mazonia.github.io/docuforge/](https://mazonia.github.io/docuforge/)**
 
-The online version runs a full in-browser Word engine (`frontend/src/docxEngine.js`): upload a `.docx`, fill fields, write into the template and download the finished `.docx` (single or batch `.zip`). Nothing is uploaded anywhere. PDF export and realistic page rendering need the local app because they use Microsoft Word.
+The online version runs a full in-browser Word engine (`frontend/src/docxEngine.js`): upload a `.docx` or `.pdf`, fill fields, write into the template and download the finished `.docx` (single or batch `.zip`). Nothing is uploaded anywhere. PDF export and realistic page rendering need the local app because they use Microsoft Word.
 
 ---
 
@@ -127,6 +133,7 @@ docuforge/
 ├── backend/
 │   ├── main.py              # FastAPI REST server & path-safe inline PDF viewer
 │   ├── processor.py         # Run-safe XML engine, bracket scanner, Word COM export
+│   ├── pdf_import.py        # PDF -> design-preserving, editable DOCX template
 │   ├── samples/             # Bundled templates (Nova Vanguard Space Ranger Contract)
 │   ├── output/              # Generated DOCX, PDF, and ZIP archives
 │   └── static/              # Production React SPA build
@@ -148,6 +155,7 @@ docuforge/
 │   │   │   ├── TemplateDrawer.jsx      # Multi-template drawer retaining recipient data
 │   │   │   └── WelcomeFeatures.jsx     # Capabilities & demo template launcher
 │   │   ├── docxEngine.js               # In-browser scan / preview / .docx generation (mirrors processor.py)
+│   │   ├── pdfImport.js                # In-browser PDF import via pdf.js (mirrors pdf_import.py)
 │   │   ├── demoData.js                 # Offline demo dataset for GitHub Pages
 │   │   ├── App.jsx                     # Root state & responsive layout
 │   │   └── index.css                   # Executive palette (#00CED1) & tactile CSS
@@ -158,7 +166,8 @@ docuforge/
 │   └── vite.config.js
 ├── tests/
 │   ├── test_security_and_features.py   # Pytest security and functional test suite
-│   └── test_content_insertion.py       # Writing free text into blank / filled templates
+│   ├── test_content_insertion.py       # Writing free text into blank / filled templates
+│   └── test_pdf_import.py              # PDF letterheads/letters keep design, text editable
 ├── LICENSE                  # MIT License (Mazonia 2026)
 ├── run.py                   # Python launcher
 ├── start.bat                # Windows one-click runner

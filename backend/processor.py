@@ -331,6 +331,14 @@ def _reference_formatting(ref_p, fallback_p=None):
             break
 
     if ppr is not None:
+        spacing = ppr.find(_w("spacing"))
+        if spacing is not None:
+            if spacing.get(_w("lineRule")) == "exact":
+                spacing.set(_w("lineRule"), "atLeast")
+            # Space *before* belongs to the neighbouring paragraph's position on the
+            # page, not to the body style; copying it would gap every typed line.
+            for attr in ("before", "beforeLines", "beforeAutospacing"):
+                spacing.attrib.pop(_w(attr), None)
         for tag in ("sectPr", "numPr", "pageBreakBefore", "framePr", "rPr", "pPrChange"):
             for child in ppr.findall(_w(tag)):
                 ppr.remove(child)
@@ -1193,38 +1201,15 @@ def render_pdf_to_images(pdf_path: str, dpi: int = 150) -> List[str]:
 
 def convert_pdf_to_docx(pdf_path: str, output_docx_path: str) -> str:
     """
-    Converts an uploaded PDF to DOCX using PyMuPDF to extract text blocks,
-    retaining paragraphs, headings, and placeholder tags cleanly.
+    Imports a PDF as a design-preserving DOCX template: page artwork is kept as a
+    behind-text background and body text becomes editable Word paragraphs.
+    See backend/pdf_import.py.
     """
+    from backend.pdf_import import convert_pdf_to_docx as _import_pdf
     pdf_path = os.path.abspath(pdf_path)
     output_docx_path = os.path.abspath(output_docx_path)
     os.makedirs(os.path.dirname(output_docx_path), exist_ok=True)
-
-    pdf_doc = pymupdf.open(pdf_path)
-    new_doc = docx.Document()
-
-    for page_idx, page in enumerate(pdf_doc):
-        blocks = page.get_text("blocks")
-        for b in blocks:
-            b_text = b[4].strip()
-            if not b_text:
-                continue
-            lines = b_text.split("\n")
-            joined = " ".join(lines).strip()
-            if joined:
-                p = new_doc.add_paragraph(joined)
-                p.paragraph_format.space_before = Pt(0)
-                p.paragraph_format.space_after = Pt(2)
-                p.paragraph_format.line_spacing = 1.15
-                if len(joined) < 80 and (joined.isupper() or joined.endswith(":")):
-                    p.style = "Heading 2"
-
-        if page_idx < len(pdf_doc) - 1:
-            new_doc.add_page_break()
-
-    pdf_doc.close()
-    new_doc.save(output_docx_path)
-    return output_docx_path
+    return _import_pdf(pdf_path, output_docx_path)
 
 
 def _escape_html(text: str) -> str:
@@ -1327,9 +1312,12 @@ def render_html_preview(
     elements: List[Dict[str, Any]] = []
 
     header_lines, footer_lines = [], []
+    has_background = False
     try:
         for rel in doc.part.rels.values():
             target = None
+            if "header" in rel.reltype and rel.target_part.element.xpath(".//wp:anchor[@behindDoc='1']"):
+                has_background = True
             if "header" in rel.reltype:
                 target = header_lines
             elif "footer" in rel.reltype:
@@ -1342,6 +1330,8 @@ def render_html_preview(
                     target.append(t)
     except Exception:
         pass
+    if has_background:
+        elements.append({"type": "image", "label": "Page design from your PDF (kept as the background)"})
     if header_lines:
         elements.append({"type": "header", "rendered_html": "<br/>".join(text_html(t) for t in header_lines)})
 

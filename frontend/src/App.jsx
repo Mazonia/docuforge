@@ -265,17 +265,39 @@ export default function App() {
       if (resp.ok) {
         const data = await resp.json();
         setupTemplate(data);
-        addToast(`Template "${file.name}" loaded successfully.`, 'success');
+        addToast(
+          data.converted_from_pdf
+            ? `"${file.name}" converted: the PDF's design is kept as the page background and its text is editable.`
+            : `Template "${file.name}" loaded successfully.`,
+          'success'
+        );
         setIsUploading(false);
         return;
       }
-    } catch (err) {
-      // Backend unavailable; continue to browser-native parser
+      // The backend answered with a real reason (bad PDF, too large, ...): show it
+      // instead of silently falling back to the browser engine.
+      let detail = '';
+      try { detail = (await resp.json())?.detail || ''; } catch { detail = ''; }
+      if (detail) {
+        addToast(typeof detail === 'string' ? detail : 'This file could not be used as a template.', 'error');
+        setIsUploading(false);
+        return;
+      }
+    } catch {
+      // Backend unavailable; continue with the in-browser engine
     }
 
     // 2. In-browser engine fallback (GitHub Pages & offline): scan, preview and generate locally
     try {
-      if (file.name.toLowerCase().endsWith('.docx')) {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.pdf')) {
+        const { convertPdfToDocxFile } = await import('./pdfImport');
+        const docxFile = await convertPdfToDocxFile(file);
+        const clientParsed = await loadTemplateInBrowser(docxFile);
+        clientParsed.converted_from_pdf = true;
+        setupTemplate(clientParsed, false);
+        addToast(`"${file.name}" converted: the PDF's design is kept as the page background and its text is editable.`, 'success');
+      } else if (lower.endsWith('.docx')) {
         const clientParsed = await loadTemplateInBrowser(file);
         setupTemplate(clientParsed, false);
         const fields = clientParsed.placeholders.length;
@@ -287,7 +309,7 @@ export default function App() {
           'success'
         );
       } else {
-        addToast("In-browser parsing supports Microsoft Word (.docx) templates. Please upload a .docx file.", "warning");
+        addToast("Please upload a Word (.docx) or PDF template.", "warning");
       }
     } catch (parseErr) {
       addToast(`Could not parse template: ${parseErr.message}`, 'error');

@@ -758,6 +758,9 @@ export async function renderPreviewInBrowser(filepath, { replacements = {}, hidd
     }
     return lines;
   };
+  const hasBackground = parts.some((p) => p.kind === 'header'
+    && Array.from(p.xml.getElementsByTagName('wp:anchor')).some((a) => a.getAttribute('behindDoc') === '1'));
+  if (hasBackground) elements.push({ type: 'image', label: 'Page design from your PDF (kept as the background)' });
   const header = partLines('header');
   if (header.length) elements.push({ type: 'header', rendered_html: header.map(textHtml).join('<br/>') });
 

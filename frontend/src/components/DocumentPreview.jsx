@@ -101,7 +101,7 @@ function PreviewElements({ elements, activeSlotId, onSelectSlot }) {
       return (
         <div key={idx} className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1.5 rounded-lg border"
           style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)', backgroundColor: 'var(--bg-subtle)' }}>
-          <ImageIcon className="w-3.5 h-3.5" /> Logo / image (kept as-is)
+          <ImageIcon className="w-3.5 h-3.5" /> {item.label || 'Logo / image (kept as-is)'}
         </div>
       );
     }

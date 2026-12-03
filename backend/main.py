@@ -30,6 +30,7 @@ from backend.processor import (
     find_text_in_docx,
     HAS_WIN32COM
 )
+from backend.pdf_import import PdfImportError
 
 app = FastAPI(title="DocuForge Studio API", version="1.0.0")
 
@@ -209,7 +210,12 @@ async def upload_document(file: UploadFile = File(...)):
     if ext == ".pdf":
         docx_name = os.path.splitext(clean_name)[0] + ".docx"
         final_docx_path = os.path.join(UPLOADS_DIR, docx_name)
-        convert_pdf_to_docx(dest_path, final_docx_path)
+        try:
+            convert_pdf_to_docx(dest_path, final_docx_path)
+        except PdfImportError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Could not convert this PDF into a template: {e}")
         converted_from_pdf = True
 
     try:
@@ -228,7 +234,10 @@ def scan_existing_path(path_data: Dict[str, str]):
 
     if safe_path.lower().endswith(".pdf"):
         docx_path = os.path.splitext(safe_path)[0] + "_converted.docx"
-        convert_pdf_to_docx(safe_path, docx_path)
+        try:
+            convert_pdf_to_docx(safe_path, docx_path)
+        except PdfImportError as e:
+            raise HTTPException(status_code=400, detail=str(e))
         scan_data = scan_docx_template(docx_path)
         scan_data["converted_from_pdf"] = True
         return scan_data
