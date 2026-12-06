@@ -29,6 +29,13 @@ It replaces fragile legacy Mail Merge tools with **run-safe OpenXML AST substitu
    - Empty areas become writable spaces, and margins are fitted to the empty part of the page, so typed text never runs over the artwork.
    - Works in the local app and fully in the browser on the online demo (via pdf.js). Password-protected or broken PDFs get a clear message.
 
+0c. **Drag-and-Drop Placement — decide where everything sits**:
+   - DocuForge auto-decides a sensible page layout the moment a template loads, then lets you move anything. Open **Layout & placement**, hit **Auto-arrange**, and references and dates drop into place near the top of the page.
+   - Add movable **Reference / Our Ref**, **Serial No.**, **Date**, **Address block**, a positioned **Body box**, or any **Custom** field. Each one is a real, absolutely-positioned Word text frame (`w:framePr`) anchored to the page, so it floats exactly where you put it without shifting the letterhead, logos, headers or footers.
+   - Click **Place** and drag a field anywhere in the live preview; drag its right edge to resize. Or fine-tune position (X / Y), width, alignment and font size by hand. Positions are stored as percentages of the page, so they map 1:1 from the preview to the printed `.docx` and PDF.
+   - Field text accepts `[Fields]`, so one placed reference or serial is personalised for every row in the batch grid. Verify the exact result any time in the **Realistic Word / PDF** view.
+   - Works in the local app (python-docx + Word COM) and fully in the browser on the online demo.
+
 1. **Smart Bracket Placeholder Scanner (`[...]`)**:
    - Recursively inspects Word `.docx` documents across all paragraphs, tables, headers, and footers.
    - Detects dynamic fields: e.g. `[Business Name]`, `[Title and Last Name]`, `[service type]`, `[amount]`, `[payout timing]`.
@@ -145,6 +152,8 @@ docuforge/
 │   │   │   ├── AboutModal.jsx          # About DocuForge, AEO/GEO FAQ & architecture
 │   │   │   ├── FileDropzone.jsx        # Template upload for DOCX and PDF
 │   │   │   ├── ContentComposer.jsx     # "Write into your template" free-text panel
+│   │   │   ├── LayoutPanel.jsx         # Layout & placement: add/edit movable overlay fields
+│   │   │   ├── LayoutOverlay.jsx       # Draggable / resizable field boxes on the page canvas
 │   │   │   ├── SingleForm.jsx          # Single document form with formula calculator & clauses
 │   │   │   ├── BatchGrid.jsx           # Multi-client spreadsheet grid with batch formulas & email
 │   │   │   ├── DocumentPreview.jsx     # Interactive live, raw & realistic preview with budget guard
@@ -153,7 +162,8 @@ docuforge/
 │   │   │   ├── SignatureModal.jsx      # HTML5 canvas drawing & stamp PNG upload
 │   │   │   ├── EmailDispatchModal.jsx  # Local SMTP email dispatcher with personalized variables
 │   │   │   ├── TemplateDrawer.jsx      # Multi-template drawer retaining recipient data
-│   │   │   └── WelcomeFeatures.jsx     # Capabilities & demo template launcher
+│   │   │   └── WelcomeFeatures.jsx     # Hero home page, capabilities grid & demo launcher
+│   │   ├── layout.js                   # Overlay field kinds, factory & auto-layout suggestion
 │   │   ├── docxEngine.js               # In-browser scan / preview / .docx generation (mirrors processor.py)
 │   │   ├── pdfImport.js                # In-browser PDF import via pdf.js (mirrors pdf_import.py)
 │   │   ├── demoData.js                 # Offline demo dataset for GitHub Pages
@@ -167,7 +177,8 @@ docuforge/
 ├── tests/
 │   ├── test_security_and_features.py   # Pytest security and functional test suite
 │   ├── test_content_insertion.py       # Writing free text into blank / filled templates
-│   └── test_pdf_import.py              # PDF letterheads/letters keep design, text editable
+│   ├── test_pdf_import.py              # PDF letterheads/letters keep design, text editable
+│   └── test_overlay_fields.py          # Movable overlay fields become positioned page frames
 ├── LICENSE                  # MIT License (Mazonia 2026)
 ├── run.py                   # Python launcher
 ├── start.bat                # Windows one-click runner

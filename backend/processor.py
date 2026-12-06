@@ -573,6 +573,137 @@ def apply_content_insertions(doc, insertions: Optional[Dict[str, str]]) -> int:
     return filled
 
 
+# ---------------------------------------------------------------------------
+# Overlay fields — freely placed, movable blocks (references, serials, dates,
+# address blocks, body box). Each field is written as a paragraph anchored to an
+# absolute position on the page with <w:framePr>, so it floats exactly where the
+# user dropped it without disturbing the letterhead, logos or the body flow.
+# Positions arrive from the UI as percentages of the page, so they are
+# resolution-independent and map straight onto the live preview.
+# ---------------------------------------------------------------------------
+
+DEFAULT_PAGE_W = 12240  # 8.5" in twips
+DEFAULT_PAGE_H = 15840  # 11" in twips
+
+
+def get_page_dimensions(doc) -> Dict[str, int]:
+    """Reads the page size (twips) from the first section, falling back to US Letter."""
+    width, height = DEFAULT_PAGE_W, DEFAULT_PAGE_H
+    try:
+        sect = doc.element.body.find(f"{_w('sectPr')}")
+        if sect is not None:
+            pg_sz = sect.find(_w("pgSz"))
+            if pg_sz is not None:
+                w_val = pg_sz.get(_w("w"))
+                h_val = pg_sz.get(_w("h"))
+                if w_val and str(w_val).isdigit():
+                    width = int(w_val)
+                if h_val and str(h_val).isdigit():
+                    height = int(h_val)
+    except Exception:
+        pass
+    return {"width": width, "height": height}
+
+
+def _clamp(value: float, low: float, high: float) -> float:
+    return max(low, min(high, value))
+
+
+def build_overlay_paragraph(doc, field: Dict[str, Any], page_w: int, page_h: int):
+    """Builds a <w:p> that floats at an absolute page position via <w:framePr>."""
+    body = doc.element.body
+    try:
+        x_pct = _clamp(float(field.get("xPct", 10)), 0, 98)
+        y_pct = _clamp(float(field.get("yPct", 10)), 0, 98)
+        w_pct = _clamp(float(field.get("wPct", 40)), 5, 100)
+    except (TypeError, ValueError):
+        x_pct, y_pct, w_pct = 10.0, 10.0, 40.0
+
+    frame_w = max(720, round(w_pct / 100 * page_w))
+    x_tw = round(x_pct / 100 * page_w)
+    y_tw = round(y_pct / 100 * page_h)
+    align = str(field.get("align", "left")).lower()
+    if align not in ("left", "center", "right", "both"):
+        align = "left"
+
+    p = body.makeelement(_w("p"), {})
+    ppr = p.makeelement(_w("pPr"), {})
+    frame = ppr.makeelement(_w("framePr"), {
+        _w("w"): str(frame_w),
+        _w("hRule"): "auto",
+        _w("wrap"): "around",
+        _w("vAnchor"): "page",
+        _w("hAnchor"): "page",
+        _w("x"): str(x_tw),
+        _w("y"): str(y_tw),
+    })
+    ppr.append(frame)
+    _insert_ppr_child(ppr, ppr.makeelement(_w("jc"), {_w("val"): align}))
+    p.append(ppr)
+
+    size_half_points = None
+    try:
+        if field.get("fontSize"):
+            size_half_points = max(8, round(float(field["fontSize"]) * 2))
+    except (TypeError, ValueError):
+        size_half_points = None
+
+    def add_text_runs(text: str, bold: bool):
+        lines = str(text).replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        for li, line in enumerate(lines):
+            if li > 0:
+                br_run = p.makeelement(_w("r"), {})
+                br_run.append(br_run.makeelement(_w("br"), {}))
+                p.append(br_run)
+            if line == "":
+                continue
+            for span in parse_inline_markup(line):
+                p.append(_make_run(
+                    p, span, None,
+                    extra_bold=bold or span.get("bold"),
+                    size_half_points=size_half_points,
+                ))
+
+    label = str(field.get("label") or "").strip()
+    text = str(field.get("text") or "")
+    if label and "\n" not in text:
+        # "Label: value" on one line, label in bold.
+        p.append(_make_run(p, {"text": label + " "}, None, extra_bold=True, size_half_points=size_half_points))
+        add_text_runs(text, bold=False)
+    else:
+        if label:
+            add_text_runs(label, bold=True)
+            if text:
+                br_run = p.makeelement(_w("r"), {})
+                br_run.append(br_run.makeelement(_w("br"), {}))
+                p.append(br_run)
+        add_text_runs(text, bold=False)
+    return p
+
+
+def apply_overlay_fields(doc, overlay_fields: Optional[List[Dict[str, Any]]]) -> int:
+    """Places every overlay field as an absolutely-positioned frame in the body."""
+    if not overlay_fields:
+        return 0
+    dims = get_page_dimensions(doc)
+    page_w, page_h = dims["width"], dims["height"]
+    body = doc.element.body
+    sect = body.find(_w("sectPr"))
+    placed = 0
+    for field in overlay_fields:
+        if not isinstance(field, dict):
+            continue
+        if not str(field.get("text") or "").strip() and not str(field.get("label") or "").strip():
+            continue
+        para = build_overlay_paragraph(doc, field, page_w, page_h)
+        if sect is not None:
+            sect.addprevious(para)
+        else:
+            body.append(para)
+        placed += 1
+    return placed
+
+
 def expand_block_placeholders(doc, replacements: Dict[str, Any]) -> None:
     """
     A placeholder that sits alone in its paragraph and receives multi-line text is
@@ -926,6 +1057,7 @@ def scan_docx_template(docx_path: str) -> Dict[str, Any]:
         "paragraphs": paragraphs_info,
         "content_slots": public_slots(find_content_slots(doc)),
         "is_blank_body": not body_text,
+        "page": get_page_dimensions(doc),
     }
 
 
@@ -1073,10 +1205,12 @@ def generate_document(
     replacements: Dict[str, str],
     signature_data_url: Optional[str] = None,
     hidden_clauses: Optional[List[str]] = None,
-    insertions: Optional[Dict[str, str]] = None
+    insertions: Optional[Dict[str, str]] = None,
+    overlay_fields: Optional[List[Dict[str, Any]]] = None
 ) -> str:
     """
     Generates a single customized DOCX by inserting free text into writable slots,
+    placing movable overlay fields (references, serials, dates, body box),
     substituting placeholders, embedding an optional digital signature and pruning
     optional clauses.
     """
@@ -1089,6 +1223,7 @@ def generate_document(
     # 0. Free text first (slot ids refer to the untouched template), so any [Field]
     #    tokens typed into it are filled by the replacement pass below.
     apply_content_insertions(doc, insertions)
+    apply_overlay_fields(doc, overlay_fields)
     expand_block_placeholders(doc, replacements)
 
     # 1. Handle optional paragraph exclusion if specified

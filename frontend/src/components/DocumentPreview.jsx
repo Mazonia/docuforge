@@ -16,9 +16,11 @@ import {
   BookmarkCheck,
   PlusCircle,
   PenLine,
-  Image as ImageIcon
+  Image as ImageIcon,
+  LayoutTemplate as LayoutIcon
 } from 'lucide-react';
 import { isBrowserTemplate, renderPreviewInBrowser } from '../docxEngine';
+import LayoutOverlay from './LayoutOverlay';
 
 // Legacy fallback for the static demo descriptor (no real .docx available).
 function sampleParagraphElements(template, replacements = {}, signatureDataUrl = null) {
@@ -173,9 +175,24 @@ export default function DocumentPreview({
   signatureDataUrl = null,
   pageBudget = 2,
   onPageBudgetChange,
-  onAddCustomFromSelection
+  onAddCustomFromSelection,
+  layoutFields = [],
+  layoutMode = false,
+  activeFieldId = null,
+  onSelectField,
+  onChangeField,
+  onDeselectField
 }) {
   const [viewMode, setViewMode] = useState('interactive'); // 'interactive' | 'raw' | 'realistic'
+
+  const pageAspect = template?.page?.width && template?.page?.height
+    ? template.page.height / template.page.width
+    : 11 / 8.5;
+
+  // When placement mode turns on, make sure the draggable canvas is visible.
+  useEffect(() => {
+    if (layoutMode) setViewMode('interactive');
+  }, [layoutMode]);
   const [zoom, setZoom] = useState(100);
   
   // Interactive view state (with user replacements)
@@ -262,7 +279,8 @@ export default function DocumentPreview({
           replacements: replacements || {},
           hidden_clauses: hiddenClauses,
           signature_data_url: signatureDataUrl,
-          insertions
+          insertions,
+          overlay_fields: layoutFields
         })
       });
       if (resp.ok) {
@@ -491,7 +509,45 @@ export default function DocumentPreview({
         className="flex-1 overflow-y-auto p-4 md:p-6"
         style={{ backgroundColor: 'var(--bg-main)' }}
       >
-        {viewMode === 'interactive' ? (
+        {viewMode === 'interactive' && layoutMode ? (
+          /* Placement canvas: the printed page at true aspect ratio, with
+             draggable field boxes on top and the live document faint behind. */
+          <div className="mx-auto" style={{ maxWidth: '750px', width: '100%' }}>
+            <div className="mb-3 flex items-center justify-center gap-2 text-[11px] font-medium" style={{ color: 'var(--color-primary)' }}>
+              <LayoutIcon className="w-3.5 h-3.5" />
+              <span>Placement mode — drag a box to move it, drag its right edge to resize. Verify exact output in “Realistic Word / PDF”.</span>
+            </div>
+            <div
+              onClick={() => onDeselectField?.()}
+              className="relative mx-auto rounded-xl border shadow-md overflow-hidden"
+              style={{
+                width: '100%',
+                aspectRatio: `${1} / ${pageAspect}`,
+                backgroundColor: 'var(--bg-card)',
+                borderColor: 'var(--border-color)',
+                backgroundImage: 'linear-gradient(var(--border-subtle) 1px, transparent 1px), linear-gradient(90deg, var(--border-subtle) 1px, transparent 1px)',
+                backgroundSize: '8% 6%',
+              }}
+            >
+              {/* Faint document content for orientation */}
+              <div className="absolute inset-0 p-[8%] overflow-hidden pointer-events-none"
+                style={{ opacity: 0.35 }}>
+                <div className="space-y-2 text-[9px] leading-relaxed [overflow-wrap:anywhere]" style={{ color: 'var(--text-secondary)' }}>
+                  <PreviewElements elements={renderedParagraphs} activeSlotId={activeSlotId} onSelectSlot={() => {}} />
+                </div>
+              </div>
+              {/* Margin guide */}
+              <div className="absolute pointer-events-none rounded" style={{ inset: '6%', border: '1px dashed var(--border-color)' }} />
+              <LayoutOverlay
+                fields={layoutFields}
+                activeId={activeFieldId}
+                onSelect={onSelectField}
+                onChange={onChangeField}
+                replacements={replacements || {}}
+              />
+            </div>
+          </div>
+        ) : viewMode === 'interactive' ? (
           /* Mode 1: Interactive Live Markup Sheet (With User Replacements) */
           <div
             className="mx-auto rounded-xl border p-8 md:p-12 transition-transform shadow-md"

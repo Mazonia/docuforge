@@ -93,6 +93,7 @@ class GenerateSingleRequest(BaseModel):
     signature_data_url: Optional[str] = None
     hidden_clauses: Optional[List[str]] = None
     insertions: Optional[Dict[str, str]] = None
+    overlay_fields: Optional[List[Dict[str, Any]]] = None
 
 
 class BatchRecord(BaseModel):
@@ -112,6 +113,7 @@ class GenerateBatchRequest(BaseModel):
     global_signature: Optional[str] = None
     hidden_clauses: Optional[List[str]] = None
     insertions: Optional[Dict[str, str]] = None
+    overlay_fields: Optional[List[Dict[str, Any]]] = None
 
 
 class PreviewRequest(BaseModel):
@@ -120,6 +122,7 @@ class PreviewRequest(BaseModel):
     signature_data_url: Optional[str] = None
     hidden_clauses: Optional[List[str]] = None
     insertions: Optional[Dict[str, str]] = None
+    overlay_fields: Optional[List[Dict[str, Any]]] = None
 
 
 class EmailDispatchRequest(BaseModel):
@@ -281,7 +284,8 @@ def render_doc_preview(req: PreviewRequest):
             req.replacements or {},
             signature_data_url=req.signature_data_url,
             hidden_clauses=req.hidden_clauses,
-            insertions=req.insertions
+            insertions=req.insertions,
+            overlay_fields=req.overlay_fields
         )
         convert_docx_to_pdf(preview_docx, preview_pdf)
         pages = render_pdf_to_images(preview_pdf, dpi=130)
@@ -342,7 +346,8 @@ def generate_single(req: GenerateSingleRequest):
         req.replacements,
         signature_data_url=req.signature_data_url,
         hidden_clauses=req.hidden_clauses,
-        insertions=req.insertions
+        insertions=req.insertions,
+        overlay_fields=req.overlay_fields
     )
 
     result = {
@@ -406,7 +411,8 @@ def generate_batch(req: GenerateBatchRequest):
             rec.replacements,
             signature_data_url=sig,
             hidden_clauses=rec_hidden,
-            insertions=rec.insertions or req.insertions
+            insertions=rec.insertions or req.insertions,
+            overlay_fields=req.overlay_fields
         )
         generated_files.append(docx_file)
 

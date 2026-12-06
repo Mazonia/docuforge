@@ -12,6 +12,8 @@ import WelcomeFeatures from './components/WelcomeFeatures';
 import TemplateDrawer from './components/TemplateDrawer';
 import SignatureModal from './components/SignatureModal';
 import ContentComposer from './components/ContentComposer';
+import LayoutPanel from './components/LayoutPanel';
+import { serializeFields } from './layout';
 import { DEMO_TEMPLATE, DEMO_SAMPLE_FILE } from './demoData';
 import {
   loadTemplateInBrowser,
@@ -32,6 +34,11 @@ import {
 export default function App() {
   const { addToast } = useToast();
   const [isDark, setIsDark] = useState(() => {
+    try {
+      const saved = localStorage.getItem('docuforge-theme');
+      if (saved === 'dark') return true;
+      if (saved === 'light') return false;
+    } catch { /* ignore */ }
     return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
   });
 
@@ -70,6 +77,12 @@ export default function App() {
   const [activeSlotId, setActiveSlotId] = useState(null);
   const [composerFocusSignal, setComposerFocusSignal] = useState(0);
 
+  // Movable overlay fields (references, serials, dates, body box, custom):
+  // absolute placement on the page, auto-suggested and freely draggable.
+  const [layoutFields, setLayoutFields] = useState([]);
+  const [activeFieldId, setActiveFieldId] = useState(null);
+  const [layoutMode, setLayoutMode] = useState(false);
+
   // Add Custom Placeholder State
   const [isAddPlaceholderOpen, setIsAddPlaceholderOpen] = useState(false);
   const [initialCustomText, setInitialCustomText] = useState('');
@@ -87,6 +100,7 @@ export default function App() {
     } else {
       document.documentElement.classList.remove('dark');
     }
+    try { localStorage.setItem('docuforge-theme', isDark ? 'dark' : 'light'); } catch { /* ignore */ }
   }, [isDark]);
 
   // Initial Load: Check backend health status (starts in a pristine blank slate)
@@ -160,6 +174,9 @@ export default function App() {
     setTemplate(templateData);
     setInsertions({});
     setHiddenClauses([]);
+    setLayoutFields([]);
+    setActiveFieldId(null);
+    setLayoutMode(false);
     const slots = templateData.content_slots || [];
     setActiveSlotId((slots.find(s => s.primary) || slots[0])?.id || null);
 
@@ -322,7 +339,8 @@ export default function App() {
     (String(name || '').replace(/[^a-zA-Z0-9 ._-]/g, '').trim().slice(0, 100) || fallback);
 
   const handleGenerateSingle = async (formPayload) => {
-    const payload = { ...formPayload, insertions };
+    const overlay_fields = serializeFields(layoutFields);
+    const payload = { ...formPayload, insertions, overlay_fields };
     setIsGeneratingSingle(true);
     setSingleResult(null);
 
@@ -331,7 +349,8 @@ export default function App() {
         const blob = await generateDocxInBrowser(template.filepath, {
           replacements: payload.replacements,
           hiddenClauses: payload.hidden_clauses,
-          insertions
+          insertions,
+          overlayFields: overlay_fields
         });
         const title = safeFileName(payload.doc_title, 'Document');
         setSingleResult({
@@ -368,7 +387,8 @@ export default function App() {
   };
 
   const handleGenerateBatch = async (gridPayload) => {
-    const payload = { ...gridPayload, insertions, hidden_clauses: hiddenClauses };
+    const overlay_fields = serializeFields(layoutFields);
+    const payload = { ...gridPayload, insertions, hidden_clauses: hiddenClauses, overlay_fields };
     setIsGeneratingBatch(true);
     setBatchResult(null);
 
@@ -381,7 +401,8 @@ export default function App() {
           const blob = await generateDocxInBrowser(template.filepath, {
             replacements: rec.replacements,
             hiddenClauses,
-            insertions
+            insertions,
+            overlayFields: overlay_fields
           });
           const label = safeFileName(rec.label, `Recipient_${idx + 1}`);
           const name = `${String(idx + 1).padStart(2, '0')}_${label}.docx`;
@@ -492,6 +513,21 @@ export default function App() {
       compact={compact}
     />
   );
+
+  const layoutPanelEl = (
+    <LayoutPanel
+      template={effectiveTemplate}
+      fields={layoutFields}
+      setFields={setLayoutFields}
+      activeId={activeFieldId}
+      setActiveId={setActiveFieldId}
+      layoutMode={layoutMode}
+      setLayoutMode={setLayoutMode}
+    />
+  );
+
+  const updateLayoutField = (id, patch) =>
+    setLayoutFields(prev => prev.map(f => (f.id === id ? { ...f, ...patch } : f)));
 
   const handleOpenAddPlaceholderWithText = (text) => {
     setInitialCustomText(text);
@@ -608,6 +644,7 @@ export default function App() {
               {/* Left Column: Form or Grid */}
               <div className={activeTab === 'batch' ? 'xl:col-span-8 space-y-6' : 'xl:col-span-7 space-y-6'}>
                 {activeTab === 'single' ? (
+                  <>
                   <SingleForm
                     template={effectiveTemplate}
                     composer={composer(false)}
@@ -623,9 +660,12 @@ export default function App() {
                     hiddenClauses={hiddenClauses}
                     setHiddenClauses={setHiddenClauses}
                   />
+                  {layoutPanelEl}
+                  </>
                 ) : (
                   <>
                   {composer(true)}
+                  {layoutPanelEl}
                   <BatchGrid
                     template={effectiveTemplate}
                     rows={batchRows}
@@ -659,6 +699,12 @@ export default function App() {
                   pageBudget={pageBudget}
                   onPageBudgetChange={setPageBudget}
                   onAddCustomFromSelection={handleOpenAddPlaceholderWithText}
+                  layoutFields={layoutFields}
+                  layoutMode={layoutMode}
+                  activeFieldId={activeFieldId}
+                  onSelectField={setActiveFieldId}
+                  onChangeField={updateLayoutField}
+                  onDeselectField={() => setActiveFieldId(null)}
                 />
               </div>
 

@@ -484,6 +484,104 @@ function buildContentParagraphs(text, ref, xmlDoc, stylesDoc, fallback = null) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Overlay fields — movable, absolutely-positioned frames (mirrors
+// apply_overlay_fields in backend/processor.py)
+// ---------------------------------------------------------------------------
+
+const DEFAULT_PAGE_W = 12240;
+const DEFAULT_PAGE_H = 15840;
+
+export function getPageDimensions(xmlDoc) {
+  let width = DEFAULT_PAGE_W;
+  let height = DEFAULT_PAGE_H;
+  const sect = child(bodyOf(xmlDoc), 'sectPr');
+  const pgSz = sect && child(sect, 'pgSz');
+  if (pgSz) {
+    const w = wAttr(pgSz, 'w');
+    const h = wAttr(pgSz, 'h');
+    if (/^\d+$/.test(w)) width = parseInt(w, 10);
+    if (/^\d+$/.test(h)) height = parseInt(h, 10);
+  }
+  return { width, height };
+}
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+function buildOverlayParagraph(xmlDoc, field, pageW, pageH) {
+  const xPct = clamp(Number(field.xPct ?? 10), 0, 98);
+  const yPct = clamp(Number(field.yPct ?? 10), 0, 98);
+  const wPct = clamp(Number(field.wPct ?? 40), 5, 100);
+  const frameW = Math.max(720, Math.round((wPct / 100) * pageW));
+  const xTw = Math.round((xPct / 100) * pageW);
+  const yTw = Math.round((yPct / 100) * pageH);
+  let align = String(field.align || 'left').toLowerCase();
+  if (!['left', 'center', 'right', 'both'].includes(align)) align = 'left';
+
+  let sizeHalf = null;
+  const fs = Number(field.fontSize);
+  if (fs) sizeHalf = Math.max(8, Math.round(fs * 2));
+
+  const p = makeW(xmlDoc, 'p');
+  const ppr = makeW(xmlDoc, 'pPr');
+  const frame = makeW(xmlDoc, 'framePr', {
+    w: frameW, hRule: 'auto', wrap: 'around', vAnchor: 'page', hAnchor: 'page', x: xTw, y: yTw,
+  });
+  ppr.appendChild(frame);
+  insertOrdered(ppr, makeW(xmlDoc, 'jc', { val: align }), PPR_ORDER);
+  p.appendChild(ppr);
+
+  const addTextRuns = (text, bold) => {
+    const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+    lines.forEach((line, li) => {
+      if (li > 0) {
+        const brRun = makeW(xmlDoc, 'r');
+        brRun.appendChild(makeW(xmlDoc, 'br'));
+        p.appendChild(brRun);
+      }
+      if (line === '') return;
+      for (const span of parseInlineMarkup(line)) {
+        p.appendChild(makeRun(xmlDoc, span, null, { bold: bold || span.bold, size: sizeHalf }));
+      }
+    });
+  };
+
+  const label = String(field.label || '').trim();
+  const text = String(field.text || '');
+  if (label && !text.includes('\n')) {
+    p.appendChild(makeRun(xmlDoc, { text: `${label} ` }, null, { bold: true, size: sizeHalf }));
+    addTextRuns(text, false);
+  } else {
+    if (label) {
+      addTextRuns(label, true);
+      if (text) {
+        const brRun = makeW(xmlDoc, 'r');
+        brRun.appendChild(makeW(xmlDoc, 'br'));
+        p.appendChild(brRun);
+      }
+    }
+    addTextRuns(text, false);
+  }
+  return p;
+}
+
+function applyOverlayFields(xmlDoc, overlayFields) {
+  if (!overlayFields || !overlayFields.length) return 0;
+  const { width, height } = getPageDimensions(xmlDoc);
+  const body = bodyOf(xmlDoc);
+  const sect = child(body, 'sectPr');
+  let placed = 0;
+  for (const field of overlayFields) {
+    if (!field || typeof field !== 'object') continue;
+    if (!String(field.text || '').trim() && !String(field.label || '').trim()) continue;
+    const para = buildOverlayParagraph(xmlDoc, field, width, height);
+    if (sect) body.insertBefore(para, sect);
+    else body.appendChild(para);
+    placed += 1;
+  }
+  return placed;
+}
+
 function cloneBlank(p) {
   const clone = p.cloneNode(true);
   for (const c of children(clone)) if (c.localName !== 'pPr') clone.removeChild(c);
@@ -686,6 +784,7 @@ export async function loadTemplateInBrowser(file) {
     placeholders,
     content_slots: publicSlots(findContentSlots(xmlDoc)),
     is_blank_body: !blocks.some((b) => elementText(b).trim()),
+    page: getPageDimensions(xmlDoc),
     browser_mode: true,
   };
 }
@@ -818,13 +917,14 @@ export async function renderPreviewInBrowser(filepath, { replacements = {}, hidd
 // ---------------------------------------------------------------------------
 
 /** Builds the finished .docx in the browser and returns it as a Blob. */
-export async function generateDocxInBrowser(filepath, { replacements = {}, hiddenClauses = [], insertions = {} } = {}) {
+export async function generateDocxInBrowser(filepath, { replacements = {}, hiddenClauses = [], insertions = {}, overlayFields = [] } = {}) {
   const entry = templateStore.get(filepath);
   if (!entry) throw new Error('Template is no longer loaded in this browser tab. Please upload it again.');
   const { zip, xmlDoc, parts, stylesDoc } = await openPackage(entry.buffer);
   const allDocs = [xmlDoc, ...parts.map((p) => p.xml)];
 
   applyContentInsertions(xmlDoc, stylesDoc, insertions);
+  applyOverlayFields(xmlDoc, overlayFields);
   expandBlockPlaceholders(allDocs, stylesDoc, replacements);
   removeHiddenClauses(xmlDoc, hiddenClauses);
   replaceInDocs(allDocs, replacements);
