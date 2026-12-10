@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import JSZip from 'jszip';
 import Header from './components/Header';
 import FileDropzone from './components/FileDropzone';
@@ -14,6 +14,7 @@ import SignatureModal from './components/SignatureModal';
 import ContentComposer from './components/ContentComposer';
 import LayoutPanel from './components/LayoutPanel';
 import WritingStudio from './components/WritingStudio';
+import GuidedTour from './components/GuidedTour';
 import { serializeFields } from './layout';
 import { DEMO_TEMPLATE, DEMO_SAMPLE_FILE } from './demoData';
 import {
@@ -94,6 +95,12 @@ export default function App() {
   // Writing Studio (AI-text detector & humanizer). seedText / applyTarget let the
   // "Write into your template" panel send a slot's text in and take the result back.
   const [studio, setStudio] = useState(null); // null | { tab, text, slotId }
+
+  // First-visit guided tour.
+  const [tourOpen, setTourOpen] = useState(false);
+  const templateRef = useRef(null);
+  templateRef.current = template;
+  const loadDemoRef = useRef(null);
 
   // Status info from backend
   const [serverStatus, setServerStatus] = useState(null);
@@ -540,6 +547,63 @@ export default function App() {
     setIsAddPlaceholderOpen(true);
   };
 
+  loadDemoRef.current = handleManualLoadSample;
+
+  // Offer the tour once, on a visitor's first time, when no template is loaded yet.
+  useEffect(() => {
+    let done = false;
+    try { done = localStorage.getItem('docuforge-tour-done') === '1'; } catch { /* ignore */ }
+    if (done) return undefined;
+    const t = setTimeout(() => { if (!templateRef.current) setTourOpen(true); }, 900);
+    return () => clearTimeout(t);
+  }, []);
+
+  const closeTour = () => {
+    setTourOpen(false);
+    try { localStorage.setItem('docuforge-tour-done', '1'); } catch { /* ignore */ }
+  };
+
+  const tourSteps = useMemo(() => [
+    {
+      title: 'Welcome to DocuForge',
+      body: 'Turn one letterhead or form into many finished documents — and check or clean up writing along the way. Here is a quick tour. You can replay it any time from Help.',
+    },
+    {
+      target: 'upload',
+      title: 'Start with a template',
+      body: 'Drop a Word (.docx) or PDF here — a blank letterhead or a full document. DocuForge finds the blank spaces to write in and the [fields] to fill.',
+      placement: 'bottom',
+    },
+    {
+      target: 'studio',
+      title: 'Writing Studio',
+      body: 'Check any text for AI-generated writing, and rewrite machine-sounding prose into plainer language. It runs entirely on your device — nothing is uploaded.',
+    },
+    {
+      target: 'tools',
+      title: 'Document tools',
+      body: 'Browse saved templates, set a signature or stamp, and open your output folder. They live here to keep the top bar uncluttered.',
+    },
+    {
+      target: 'compose',
+      title: 'Write and fill',
+      body: 'Type your letter or fill the [fields]. Your text takes on the template’s own font, size and spacing. (We loaded the demo so you can see it.)',
+      placement: 'right',
+      before: async () => { if (!templateRef.current && loadDemoRef.current) await loadDemoRef.current(); },
+    },
+    {
+      target: 'preview',
+      title: 'See it live',
+      body: 'The preview updates as you type. The realistic view shows true Word and PDF pages, with a page-count guard so you never spill onto an extra page.',
+      placement: 'left',
+    },
+    {
+      target: 'modes',
+      title: 'One document, or hundreds',
+      body: 'Stay on a single form, or switch to the batch grid to make a personalised document for every row of a spreadsheet — all zipped together. Then export Word-perfect .docx and PDF. That’s the tour.',
+    },
+  ], []);
+
   const activePreviewReplacements = activeTab === 'single'
     ? singleReplacements
     : (batchRows[activeBatchRowIndex]?.replacements || {});
@@ -563,20 +627,23 @@ export default function App() {
         onOpenTemplateDrawer={() => setIsTemplateDrawerOpen(true)}
         onOpenSignatureModal={() => setIsGlobalSigOpen(true)}
         onOpenStudio={() => setStudio({ tab: 'check', text: '' })}
+        onStartTour={() => setTourOpen(true)}
       />
 
       {/* Main Content: Naturally Responsive Container (Scales based on Window Size) */}
       <main className="flex-1 w-full max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 space-y-6">
         
         {/* Template Upload / Active Banner */}
-        <FileDropzone
-          template={template}
-          onFileUpload={handleFileUpload}
-          isUploading={isUploading}
-          onReset={() => setTemplate(null)}
-          writableCount={template?.content_slots?.length || 0}
-          onOpenAddPlaceholderModal={() => setIsAddPlaceholderOpen(true)}
-        />
+        <div data-tour="upload">
+          <FileDropzone
+            template={template}
+            onFileUpload={handleFileUpload}
+            isUploading={isUploading}
+            onReset={() => setTemplate(null)}
+            writableCount={template?.content_slots?.length || 0}
+            onOpenAddPlaceholderModal={() => setIsAddPlaceholderOpen(true)}
+          />
+        </div>
 
         {/* When no template is loaded, display engaging feature capabilities & demo launcher */}
         {!template && (
@@ -593,7 +660,7 @@ export default function App() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b"
               style={{ borderColor: 'var(--border-color)' }}>
               
-              <div className="flex items-center space-x-1 p-1 rounded-xl border shadow-xs"
+              <div data-tour="modes" className="flex items-center space-x-1 p-1 rounded-xl border shadow-xs"
                 style={{
                   backgroundColor: 'var(--bg-card)',
                   borderColor: 'var(--border-color)'
@@ -610,7 +677,7 @@ export default function App() {
                   }}
                 >
                   <FileText className="w-3.5 h-3.5" />
-                  <span>Single Document Form</span>
+                  <span>One document</span>
                 </button>
 
                 <button
@@ -625,7 +692,7 @@ export default function App() {
                   }}
                 >
                   <Table className="w-3.5 h-3.5" />
-                  <span>Multi-Client Tabular Grid</span>
+                  <span>Many (batch)</span>
                   <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-white/20 font-mono">
                     {batchRows.length}
                   </span>
@@ -636,11 +703,11 @@ export default function App() {
                 <span className="flex items-center space-x-1">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                   <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    {template.browser_mode ? 'In-browser Word engine' : 'Word Native COM PDF'}
+                    {template.browser_mode ? 'Runs in your browser' : 'Native Word PDF export'}
                   </span>
                 </span>
                 <span>•</span>
-                <span>Run-Safe Substitution</span>
+                <span>Keeps your template’s formatting</span>
               </div>
 
             </div>
@@ -649,7 +716,7 @@ export default function App() {
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
               
               {/* Left Column: Form or Grid */}
-              <div className={activeTab === 'batch' ? 'xl:col-span-8 space-y-6' : 'xl:col-span-7 space-y-6'}>
+              <div data-tour="compose" className={activeTab === 'batch' ? 'xl:col-span-8 space-y-6' : 'xl:col-span-7 space-y-6'}>
                 {activeTab === 'single' ? (
                   <>
                   <SingleForm
@@ -693,7 +760,7 @@ export default function App() {
               </div>
 
               {/* Right Column: Live & Realistic Document Preview */}
-              <div className={activeTab === 'batch' ? 'xl:col-span-4 sticky top-20' : 'xl:col-span-5 sticky top-20'}>
+              <div data-tour="preview" className={activeTab === 'batch' ? 'xl:col-span-4 sticky top-20' : 'xl:col-span-5 sticky top-20'}>
                 <DocumentPreview
                   template={effectiveTemplate}
                   insertions={insertions}
@@ -776,6 +843,9 @@ export default function App() {
         } : null}
         applyLabel="Put back into template"
       />
+
+      {/* First-visit guided tour (re-openable from Help → Take the tour) */}
+      <GuidedTour open={tourOpen} steps={tourSteps} onClose={closeTour} />
 
     </div>
   );
