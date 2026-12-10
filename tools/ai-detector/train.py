@@ -85,14 +85,14 @@ for hi in EDGES:
 NAMES = [("openai", "ChatGPT / GPT (OpenAI)"), ("anthropic", "Claude (Anthropic)"), ("google", "Gemini / Gemma (Google)"), ("meta", "Llama (Meta)"),
          ("qwen", "Qwen (Alibaba)"), ("deepseek", "DeepSeek"), ("mistral", "Mistral"), ("xai", "Grok (xAI)")]
 keys = [k for k, _ in NAMES]
-fk = tr & (y == 1) & m.family.isin(keys).values & m.source.isin(["arena", "coai"]).values
+fk = tr & (y == 1) & m.family.isin(keys).values & m.source.isin(["arena", "coai", "essays2026"]).values
 grp = m.group.map(lambda g: int.from_bytes(str(g)[-8:].encode(), "little") % 5).values
 fw = np.ones(len(m))
 for f in keys:
-    for s in ("arena", "coai"):
+    for s in ("arena", "coai", "essays2026"):
         k = fk & (m.family == f).values & (m.source == s).values
         if k.sum():
-            fw[k] = (1 if s == "arena" else .6) * 1000 / k.sum()
+            fw[k] = {"arena": 1, "coai": .6, "essays2026": .8}[s] * 1000 / k.sum()
 
 
 def fam_fit(mask):

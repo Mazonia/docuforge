@@ -392,7 +392,7 @@ export default function App() {
       setSingleResult(data);
       addToast("Document generated successfully!", "success");
     } catch (err) {
-      addToast(`Document generation requires local backend. Run 'python run.py' locally for Word COM PDF export.`, "info");
+      addToast('The document could not be generated. Please try again.', 'error');
     } finally {
       setIsGeneratingSingle(false);
     }
@@ -452,7 +452,7 @@ export default function App() {
       setBatchResult(data);
       addToast(`Batch generated ${data.total_files} files successfully!`, "success");
     } catch (err) {
-      addToast(`Batch export requires local backend. Run 'python run.py' to generate native DOCX and PDF ZIPs.`, "info");
+      addToast('The batch could not be generated. Please try again.', 'error');
     } finally {
       setIsGeneratingBatch(false);
     }
@@ -576,8 +576,8 @@ export default function App() {
     },
     {
       target: 'studio',
-      title: 'Writing Studio',
-      body: 'Check any text for AI-generated writing, and rewrite machine-sounding prose into plainer language. It runs entirely on your device — nothing is uploaded.',
+      title: 'AI Detector & Humanizer',
+      body: 'Check any text for AI-generated writing, then humanize or edit it one passage, paragraph or sentence at a time. It runs entirely on your device, so nothing is uploaded.',
     },
     {
       target: 'tools',

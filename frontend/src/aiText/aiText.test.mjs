@@ -1,13 +1,15 @@
 /**
- * Regression tests for the Writing Studio engines. No test runner is configured for
- * the frontend, so these use Node's built-in one: run `node --test` in this folder.
+ * Regression tests for the AI detector and humanizer engines. No test runner is
+ * configured for the frontend, so these use Node's built-in one: run `node --test`
+ * in this folder.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { cleanText, inspectCharacters, countWords, englishShare } from './features.js';
 import { humanize, applyEdits, segment } from './humanizer.js';
-import { detect, parseModel } from './detector.js';
+import { detect, gradeUnits, parseModel } from './detector.js';
+import { locate, locateAll, unitSpan, replaceSpan } from './locate.js';
 
 const dir = new URL('.', import.meta.url);
 const bin = fs.readFileSync(new URL('model.bin', dir));
@@ -70,6 +72,45 @@ test('long text is split into multiple scored passages', () => {
   assert.ok(r.passages.length >= 2, `passages ${r.passages.length}`);
   assert.ok(Number.isFinite(r.score));
   assert.ok(r.words >= r.passages.reduce((n, p) => n + p.words, 0) - 5);
+});
+
+test('gradeUnits returns a mark per paragraph and per sentence', () => {
+  const r = detect(model, `${AI}\n\n${AI}\n\n${AI}`);
+  const passages = gradeUnits(model, r, 'passage');
+  const paras = gradeUnits(model, r, 'paragraph');
+  const sents = gradeUnits(model, r, 'sentence');
+  assert.equal(passages.length, r.passages.length);
+  assert.equal(paras.length, 3, `paragraphs ${paras.length}`);
+  assert.equal(sents.length, r.sentences.length);
+  // Every unit covers at least its own sentences and carries a level.
+  for (const u of [...paras, ...sents]) {
+    assert.ok(u.sentences.length >= 1);
+    assert.ok(['strong', 'some', 'unclear', 'human'].includes(u.level));
+  }
+  // A single short sentence has to borrow context to reach the minimum.
+  assert.ok(sents.some((u) => u.withContext));
+});
+
+test('locate maps a cleaned sentence back onto the raw text, punctuation and citations included', () => {
+  const raw = 'We tested the valve [1] for three days.\n\nThe crew had warned me about it, and they were right.';
+  const r = detect(model, `${raw}\n\n${AI}`);
+  const spans = locateAll(`${raw}\n\n${AI}`, r.sentences);
+  assert.ok(spans[0], 'first sentence not located');
+  const first = `${raw}\n\n${AI}`.slice(spans[0][0], spans[0][1]);
+  assert.ok(first.startsWith('We tested the valve'));
+  assert.ok(first.includes('[1]'), 'citation marker dropped from span');
+  assert.ok(first.trimEnd().endsWith('days.'), `span ended at: ${JSON.stringify(first)}`);
+  // Replacing a located span leaves the rest of the document byte-for-byte intact.
+  const edited = replaceSpan(`${raw}\n\n${AI}`, spans[0], 'We checked the valve.');
+  assert.ok(edited.startsWith('We checked the valve.'));
+  assert.ok(edited.includes(AI));
+});
+
+test('unitSpan spans a run of sentences and survives a missing edge', () => {
+  const spans = [[0, 5], [6, 12], null, [20, 30]];
+  assert.deepEqual(unitSpan(spans, [0, 1]), [0, 12]);
+  assert.equal(unitSpan(spans, [2, 3]), null);
+  assert.equal(locate('no words here!!!', '12345'), null); // snippet with no word characters
 });
 
 test('countWords and englishShare behave', () => {

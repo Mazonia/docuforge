@@ -115,7 +115,7 @@ export default function Header({
             <span className="hidden sm:inline">{isSampleLoading ? 'Loading…' : 'Load demo'}</span>
           </button>
 
-          {/* Writing Studio: its own tool, so it gets its own button */}
+          {/* AI detector and humanizer: its own tool, so it gets its own button */}
           <button
             data-tour="studio"
             onClick={onOpenStudio}
@@ -124,7 +124,8 @@ export default function Header({
             title="Check text for AI-generated writing and rewrite machine-sounding prose into plainer language"
           >
             <ScanSearch className="w-3.5 h-3.5" style={{ color: 'var(--color-primary)' }} />
-            <span className="hidden sm:inline">Writing Studio</span>
+            <span className="hidden md:inline">AI Detector &amp; Humanizer</span>
+            <span className="hidden sm:inline md:hidden">AI Detector</span>
           </button>
 
           {/* Document tools grouped out of the way */}

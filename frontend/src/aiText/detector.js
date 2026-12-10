@@ -217,6 +217,39 @@ export function detect(model, raw) {
   };
 }
 
+/**
+ * Grades a checked text by passage (~180 words), paragraph or sentence.
+ * Paragraphs and sentences under the minimum length are judged together with their
+ * neighbours until there is enough text, and `withContext` says so.
+ * @returns {Array<{sentences:number[], words:number, level:string, humanRate:number, aiRate:number, withContext:boolean}>}
+ */
+export function gradeUnits(model, result, mode = 'passage') {
+  if (!result || result.status !== 'ok') return [];
+  if (mode === 'passage') return result.passages.map((p) => ({ ...p, withContext: false }));
+  const S = result.sentences;
+  const counts = S.map((s) => countWords(s.text));
+  const groups = [];
+  if (mode === 'paragraph') {
+    S.forEach((s, i) => {
+      const last = groups[groups.length - 1];
+      if (last && S[last[0]].para === s.para) last.push(i); else groups.push([i]);
+    });
+  } else {
+    S.forEach((_, i) => groups.push([i]));
+  }
+  return groups.map((ix) => {
+    let lo = ix[0]; let hi = ix[ix.length - 1];
+    let n = ix.reduce((t, i) => t + counts[i], 0);
+    // Widen evenly on both sides so the unit stays in the middle of its context.
+    while (n < MIN_WORDS && (lo > 0 || hi < S.length - 1)) {
+      if (hi < S.length - 1) { hi += 1; n += counts[hi]; }
+      if (n < MIN_WORDS && lo > 0) { lo -= 1; n += counts[lo]; }
+    }
+    const a = analysePassage(S.slice(lo, hi + 1));
+    return { sentences: ix, words: a.words, withContext: hi - lo + 1 > ix.length, ...grade(model, a.words, rawScore(model, a)) };
+  });
+}
+
 /** "about 1 in 250" style wording for a small rate. */
 export function rateText(rate, floor = 0.001) {
   if (rate <= floor) return `fewer than 1 in ${Math.round(1 / floor).toLocaleString()}`;

@@ -612,7 +612,7 @@ export default function SingleForm({
                 </p>
                 {generationResult.browser && (
                   <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>
-                    Need a PDF? Open the .docx in Word and use Save as PDF, or run the desktop app (<code className="font-mono">python run.py</code>) for one-click PDF export.
+                    Need a PDF? Open the .docx in Word and choose Save as PDF.
                   </p>
                 )}
               </div>

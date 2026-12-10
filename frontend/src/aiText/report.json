@@ -2,24 +2,24 @@
  "totals": {
   "human": {
    "n": 1226,
-   "strong": 8,
-   "some": 35,
-   "unclear": 505,
-   "human": 678
+   "strong": 10,
+   "some": 32,
+   "unclear": 442,
+   "human": 742
   },
   "ai2026": {
-   "n": 655,
-   "strong": 143,
-   "some": 233,
-   "unclear": 275,
-   "human": 4
+   "n": 376,
+   "strong": 144,
+   "some": 137,
+   "unclear": 95,
+   "human": 0
   },
   "edited": {
    "n": 2544,
-   "strong": 1775,
-   "some": 449,
-   "unclear": 306,
-   "human": 14
+   "strong": 1744,
+   "some": 470,
+   "unclear": 311,
+   "human": 19
   }
  },
  "rows": [
@@ -27,9 +27,18 @@
    "kind": "2026",
    "name": "claude-haiku-4-5",
    "n": 12,
-   "strong": 8,
-   "some": 3,
+   "strong": 9,
+   "some": 2,
    "unclear": 1,
+   "human": 0
+  },
+  {
+   "kind": "2026",
+   "name": "gpt-4.1",
+   "n": 12,
+   "strong": 7,
+   "some": 3,
+   "unclear": 2,
    "human": 0
   },
   {
@@ -43,102 +52,93 @@
   },
   {
    "kind": "2026",
-   "name": "gpt-4.1",
-   "n": 12,
-   "strong": 6,
-   "some": 3,
-   "unclear": 3,
+   "name": "gpt-5.4-mini",
+   "n": 80,
+   "strong": 41,
+   "some": 28,
+   "unclear": 11,
+   "human": 0
+  },
+  {
+   "kind": "2026",
+   "name": "claude-haiku-5-5",
+   "n": 80,
+   "strong": 32,
+   "some": 35,
+   "unclear": 13,
    "human": 0
   },
   {
    "kind": "2026",
    "name": "gemini-3.8-flash",
-   "n": 150,
-   "strong": 56,
-   "some": 53,
-   "unclear": 41,
+   "n": 80,
+   "strong": 32,
+   "some": 37,
+   "unclear": 11,
    "human": 0
   },
   {
    "kind": "2026",
    "name": "qwen-3.8-27b",
    "n": 8,
-   "strong": 2,
-   "some": 4,
-   "unclear": 2,
-   "human": 0
-  },
-  {
-   "kind": "2026",
-   "name": "claude-haiku-5-5",
-   "n": 150,
-   "strong": 31,
-   "some": 68,
-   "unclear": 51,
-   "human": 0
-  },
-  {
-   "kind": "2026",
-   "name": "gpt-5.4-mini",
-   "n": 150,
-   "strong": 25,
-   "some": 74,
-   "unclear": 51,
+   "strong": 3,
+   "some": 2,
+   "unclear": 3,
    "human": 0
   },
   {
    "kind": "2026",
    "name": "claude-sonnet-5-5",
-   "n": 149,
-   "strong": 8,
-   "some": 21,
-   "unclear": 116,
-   "human": 4
+   "n": 80,
+   "strong": 12,
+   "some": 25,
+   "unclear": 43,
+   "human": 0
   },
   {
    "kind": "2026",
    "name": "claude-opus-5",
    "n": 12,
-   "strong": 0,
-   "some": 4,
-   "unclear": 8,
+   "strong": 1,
+   "some": 2,
+   "unclear": 9,
    "human": 0
   },
   {
    "kind": "edited",
    "name": "AI text polished by another AI",
    "n": 853,
-   "strong": 776,
-   "some": 46,
-   "unclear": 28,
+   "strong": 766,
+   "some": 54,
+   "unclear": 30,
    "human": 3
   },
   {
    "kind": "edited",
    "name": "AI text run through a paraphrasing tool",
    "n": 831,
-   "strong": 507,
-   "some": 171,
+   "strong": 505,
+   "some": 169,
    "unclear": 145,
-   "human": 8
+   "human": 12
   },
   {
    "kind": "edited",
    "name": "AI text translated and back",
    "n": 860,
-   "strong": 492,
-   "some": 232,
-   "unclear": 133,
-   "human": 3
+   "strong": 473,
+   "some": 247,
+   "unclear": 136,
+   "human": 4
   },
   {
    "kind": "human",
    "name": "US college admission essays",
    "n": 70,
    "strong": 2,
-   "some": 10,
+   "some": 6,
    "unclear": 56,
-   "human": 2
+   "human": 6
   },
   {
    "kind": "human",
@@ -146,17 +146,35 @@
    "n": 88,
    "strong": 1,
    "some": 0,
-   "unclear": 32,
-   "human": 55
+   "unclear": 33,
+   "human": 54
+  },
+  {
+   "kind": "human",
+   "name": "Stanford student project abstracts",
+   "n": 145,
+   "strong": 1,
+   "some": 12,
+   "unclear": 95,
+   "human": 37
+  },
+  {
+   "kind": "human",
+   "name": "Practice essays by English learners (IELTS)",
+   "n": 591,
+   "strong": 4,
+   "some": 4,
+   "unclear": 85,
+   "human": 498
   },
   {
    "kind": "human",
    "name": "Wikipedia articles (before 2022)",
    "n": 155,
    "strong": 1,
-   "some": 5,
-   "unclear": 97,
-   "human": 52
+   "some": 6,
+   "unclear": 92,
+   "human": 56
   },
   {
    "kind": "human",
@@ -164,31 +182,13 @@
    "n": 177,
    "strong": 1,
    "some": 4,
-   "unclear": 111,
-   "human": 61
-  },
-  {
-   "kind": "human",
-   "name": "Practice essays by English learners (IELTS)",
-   "n": 591,
-   "strong": 3,
-   "some": 5,
-   "unclear": 114,
-   "human": 469
-  },
-  {
-   "kind": "human",
-   "name": "Stanford student project abstracts",
-   "n": 145,
-   "strong": 0,
-   "some": 11,
-   "unclear": 95,
-   "human": 39
+   "unclear": 81,
+   "human": 91
   }
  ],
  "family": {
-  "asked": 143,
-  "named": 16,
-  "right": 14
+  "asked": 144,
+  "named": 84,
+  "right": 82
  }
 }

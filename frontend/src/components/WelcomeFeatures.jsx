@@ -111,17 +111,17 @@ export default function WelcomeFeatures({ onLoadDemo, isDemoLoading }) {
             body="Blank letterheads included. Type your letter and it flows into the template's own font, size and spacing — logos, headers and footers untouched." />
           <Feature icon={ScanLine} tint="primary" title="Smart bracket scanner"
             body="Recursively parses Word and PDF documents for [Placeholders], amounts, dates and slash-separated conditional clauses — automatically." />
-          <Feature icon={Layers} tint="secondary" title="Run-safe OpenXML engine"
-            body="Maps character spans across Word's split run tags in place, preserving original fonts, sizes, colours and line spacing with zero drift." />
+          <Feature icon={Layers} tint="secondary" title="Formatting stays intact"
+            body="Fields are filled in place, so the original fonts, sizes, colours and line spacing stay exactly as they were." />
           <Feature icon={Table} tint="primary" title="Multi-client batch matrix"
             body="Populate a spreadsheet grid, paste straight from Excel or import CSV, and generate 100+ personalised documents into a tidy ZIP." />
-          <Feature icon={Eye} tint="accent" title="Live, raw & Word-COM previews"
-            body="Switch between a reactive markup preview, the untouched template, and authentic Microsoft Word pages with a live page-budget guard." />
+          <Feature icon={Eye} tint="accent" title="Live preview & page view"
+            body="Watch the document update as you type, compare it with the untouched template, and see it as printed pages with a page-count limit." />
           <Feature icon={MousePointerClick} tint="secondary" title="Point-and-click tagging"
             body="Highlight any phrase in the preview to turn it into a reusable fill-in field — no need to re-edit the source document." />
-          <Feature icon={ShieldCheck} tint="primary" title="Zero-shift margin safety"
-            body="Inspects document relationships to avoid phantom header margins, so anchored letterheads and 2-page layouts never spill onto extra pages." />
-          <Feature icon={ScanLine} tint="accent" title="AI-text detector & humanizer"
+          <Feature icon={ShieldCheck} tint="primary" title="Letterheads stay put"
+            body="Logos, letterheads and margins never shift, so a two-page layout stays on two pages." />
+          <Feature icon={ScanLine} tint="accent" title="AI Detector & Humanizer"
             body="Check any text for AI-generated writing and see which passages look machine-written, then rewrite stock phrasing into plainer prose — every change explained, and all on your device." />
           <Feature icon={Lock} tint="accent" title="Offline & private"
             body="No cloud tokens, no telemetry, no data leaving your machine. Parsing, editing, detection and PDF export all run locally." />

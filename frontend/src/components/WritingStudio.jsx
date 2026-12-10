@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScanSearch, Feather, Gauge, X, Upload, Copy, Check, ArrowRight, AlertTriangle, Info, Undo2, FileInput } from 'lucide-react';
+import { ScanSearch, Feather, Gauge, X, Upload, Copy, Check, ArrowRight, AlertTriangle, Info, Undo2, FileInput, Pencil } from 'lucide-react';
 import { useToast } from './ToastProvider';
-import { detect, loadModel, rateText, LEVELS } from '../aiText/detector';
+import { detect, gradeUnits, loadModel, rateText, LEVELS } from '../aiText/detector';
 import { humanize, applyEdits, writerNotes } from '../aiText/humanizer';
+import { locateAll, unitSpan, replaceSpan } from '../aiText/locate';
 import { readFileText } from '../aiText/extract';
 import { countWords, MIN_WORDS } from '../aiText/features';
 import report from '../aiText/report.json';
 
 /**
- * Writing Studio: the AI-text detector and the humanizer.
+ * AI Detector & Humanizer: checks text for AI writing and rewrites formulaic prose.
  * Both run on this device; the text is never uploaded.
  */
 
@@ -84,11 +85,11 @@ function StudioBody({ onClose, initialText = '', initialTab = 'check', onApply, 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm animate-fadeIn flex items-stretch sm:items-center justify-center sm:p-4"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label="Writing Studio"
+      <div role="dialog" aria-modal="true" aria-label="AI Detector and Humanizer"
         className="w-full max-w-6xl sm:h-[92vh] sm:rounded-2xl border shadow-2xl flex flex-col overflow-hidden" style={card}>
         <div className="flex items-center justify-between gap-3 px-5 pt-4">
           <div>
-            <h3 className="text-base font-bold" style={primary}>Writing Studio</h3>
+            <h3 className="text-base font-bold" style={primary}>AI Detector &amp; Humanizer</h3>
             <p className="text-xs" style={muted}>Your text stays on this device.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="p-2 rounded-lg cursor-pointer hover:bg-[var(--bg-subtle)]" style={secondary}>
@@ -188,16 +189,50 @@ function Section({ title, children }) {
 // Check for AI
 // ---------------------------------------------------------------------------
 
+const MODES = [
+  ['passage', 'Passages', 'Marks blocks of about 180 words.'],
+  ['paragraph', 'Paragraphs', 'One mark per paragraph. Short ones are judged with the text around them.'],
+  ['sentence', 'Sentences', 'One mark per sentence, each judged with the sentences around it.'],
+];
+
 function CheckTab({ model, text, setText, onOpenFile, isReading, onHumanize }) {
   const [checked, setChecked] = useState(null); // { text, result }
+  const [mode, setMode] = useState('passage');
+  const [show, setShow] = useState(() => new Set(['strong', 'some', 'unclear', 'human']));
+  const [selected, setSelected] = useState(null); // index into units
   const result = checked && checked.text === text ? checked.result : null;
-  const run = () => setChecked({ text, result: detect(model, text) });
+
+  const run = () => { setSelected(null); setChecked({ text, result: detect(model, text) }); };
+
+  const units = useMemo(() => (result?.status === 'ok' ? gradeUnits(model, result, mode) : []), [model, result, mode]);
+  const spans = useMemo(() => (result?.status === 'ok' ? locateAll(checked.text, result.sentences) : []), [result, checked]);
+
+  const changeMode = (m) => { setMode(m); setSelected(null); };
+  const toggleLevel = (k) => setShow((prev) => {
+    const next = new Set(prev);
+    if (next.has(k)) next.delete(k); else next.add(k);
+    return next.size ? next : prev; // never hide everything
+  });
+
+  const selectedUnit = selected != null ? units[selected] : null;
+  const selectedSpan = selectedUnit ? unitSpan(spans, selectedUnit.sentences) : null;
+  const selectedSlice = selectedSpan ? checked.text.slice(selectedSpan[0], selectedSpan[1]) : '';
+
+  // Replace one unit in the raw text with new wording, then check again.
+  const applyUnit = (newText) => {
+    if (!selectedSpan) return;
+    const raw = replaceSpan(checked.text, selectedSpan, newText);
+    setSelected(null);
+    setText(raw);
+    setChecked({ text: raw, result: detect(model, raw) });
+  };
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:h-full">
       <div className="min-h-0">
         {result?.status === 'ok'
-          ? <MarkedText result={result} onEdit={() => setChecked(null)} />
+          ? <MarkedText result={result} units={units} mode={mode} setMode={changeMode} show={show} toggleLevel={toggleLevel}
+              selected={selected} onSelect={setSelected} onEdit={() => { setSelected(null); setChecked(null); }} />
           : (
             <Editor text={text} setText={setText} onOpenFile={onOpenFile} isReading={isReading}>
               <button type="button" onClick={run} disabled={!model || !text.trim()}
@@ -211,14 +246,82 @@ function CheckTab({ model, text, setText, onOpenFile, isReading, onHumanize }) {
         {!result && (
           <div className="rounded-xl border p-5 text-xs leading-relaxed space-y-2" style={{ ...subtle, ...secondary }}>
             <p className="font-semibold text-sm" style={primary}>What you’ll get</p>
-            <p>A verdict, with how often human writing and AI writing score the same way in tests. Passages are marked one by one, so a text that mixes both shows where.</p>
+            <p>A verdict, with how often human writing and AI writing score the same way in tests. The text is marked part by part, so a document that mixes both shows where.</p>
             <p>No detector can prove who wrote something. Don’t use this alone to accuse anyone.</p>
           </div>
         )}
         {result && result.status !== 'ok' && <Refusal result={result} />}
-        {result?.status === 'ok' && <Verdict result={result} onHumanize={onHumanize} />}
+        {result?.status === 'ok' && selectedUnit && (
+          <UnitPanel unit={selectedUnit} slice={selectedSlice} canApply={!!selectedSpan} onApply={applyUnit} onClose={() => setSelected(null)} />
+        )}
+        {result?.status === 'ok' && !selectedUnit && <Verdict result={result} onHumanize={onHumanize} />}
       </div>
     </div>
+  );
+}
+
+function UnitPanel({ unit, slice, canApply, onApply, onClose }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(slice);
+  const tone = TONE[unit.level];
+  const hz = useMemo(() => humanize(slice, { strength: 'balanced' }), [slice]);
+  const rewritten = useMemo(() => applyEdits(hz), [hz]);
+  const noun = unit.sentences.length > 1 ? 'passage' : 'sentence';
+
+  return (
+    <section className="rounded-xl border p-4 space-y-3" style={{ ...card, borderLeft: `4px solid ${tone.fg}` }}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-base font-bold" style={{ color: tone.fg }}>{LEVELS[unit.level].label}</p>
+          <p className="text-[11px] mt-0.5" style={muted}>
+            This {noun}, {unit.words} words{unit.withContext ? ', judged together with the text around it' : ''}.
+          </p>
+        </div>
+        <button type="button" onClick={onClose} className="text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0" style={{ color: 'var(--color-primary)' }}>
+          <Undo2 className="w-3.5 h-3.5" />Back
+        </button>
+      </div>
+
+      {editing ? (
+        <>
+          <textarea value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} aria-label="Edit this part"
+            className="w-full min-h-[160px] rounded-xl border p-3 text-sm leading-relaxed resize-y focus:outline-none focus:border-[var(--color-primary)]" style={{ ...subtle, ...primary }} />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => onApply(draft)} disabled={!canApply || !draft.trim() || draft === slice}
+              className="btn-tactile text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" style={solid}>
+              <Check className="w-3.5 h-3.5" />Save and re-check
+            </button>
+            <button type="button" onClick={() => setEditing(false)} className="text-xs font-semibold px-4 py-2 rounded-xl border cursor-pointer" style={{ ...card, ...primary }}>Cancel</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="rounded-lg border p-3 text-sm leading-relaxed" style={{ ...subtle, ...primary }}>{slice}</div>
+          {hz.edits.length > 0 && (
+            <>
+              <p className="text-[11px] font-semibold" style={secondary}>Suggested rewrite</p>
+              <div className="rounded-lg border p-3 text-sm leading-relaxed" style={{ ...subtle, ...primary }}>{rewritten}</div>
+            </>
+          )}
+          {!canApply && <p className="text-[11px]" style={muted}>This part can’t be located for editing in the text as typed. Edit it in the box on the left instead.</p>}
+          <div className="flex flex-wrap gap-2">
+            {hz.edits.length > 0 && (
+              <button type="button" onClick={() => onApply(rewritten)} disabled={!canApply}
+                className="btn-tactile text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" style={solid}>
+                <Feather className="w-3.5 h-3.5" />Use the rewrite
+              </button>
+            )}
+            <button type="button" onClick={() => { setDraft(slice); setEditing(true); }} disabled={!canApply}
+              className="btn-tactile text-xs font-semibold px-4 py-2 rounded-xl border flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" style={{ ...card, ...primary }}>
+              <Pencil className="w-3.5 h-3.5" />Edit by hand
+            </button>
+          </div>
+          {hz.edits.length === 0 && (
+            <p className="text-[11px]" style={muted}>No stock wording to swap here. If this reads like AI, rewrite it in your own words with details only you know.</p>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -233,9 +336,13 @@ function Refusal({ result }) {
   );
 }
 
-function MarkedText({ result, onEdit }) {
+function MarkedText({ result, units, mode, setMode, show, toggleLevel, selected, onSelect, onEdit }) {
   const levelOf = new Map();
-  result.passages.forEach((p, n) => p.sentences.forEach((i) => levelOf.set(i, { ...p, n })));
+  const counts = { strong: 0, some: 0, unclear: 0, human: 0 };
+  units.forEach((u, n) => {
+    counts[u.level] = (counts[u.level] || 0) + 1;
+    u.sentences.forEach((i) => levelOf.set(i, { level: u.level, words: u.words, withContext: u.withContext, n }));
+  });
   const paras = [];
   result.sentences.forEach((s, i) => {
     const last = paras[paras.length - 1];
@@ -244,31 +351,60 @@ function MarkedText({ result, onEdit }) {
   return (
     <div className="flex flex-col h-full">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]" style={secondary}>
-          {Object.entries(LEVELS).map(([k, l]) => (
-            <span key={k} className="flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded border" style={{ backgroundColor: TONE[k].bg, borderColor: TONE[k].fg }} />{l.short}
-            </span>
+        <div className="flex rounded-xl border p-0.5" style={subtle} role="radiogroup" aria-label="What to mark">
+          {MODES.map(([id, label, hint]) => (
+            <button key={id} type="button" role="radio" aria-checked={mode === id} title={hint} onClick={() => setMode(id)}
+              className="text-[11px] font-semibold px-2.5 py-1 rounded-lg cursor-pointer"
+              style={mode === id ? solid : { color: 'var(--text-secondary)' }}>{label}</button>
           ))}
         </div>
         <button type="button" onClick={onEdit} className="text-xs font-semibold flex items-center gap-1.5 cursor-pointer" style={{ color: 'var(--color-primary)' }}>
           <Undo2 className="w-3.5 h-3.5" />Edit text
         </button>
       </div>
+
+      <div className="flex flex-wrap gap-1.5 mb-2">
+        {Object.entries(LEVELS).map(([k, l]) => {
+          const on = show.has(k);
+          return (
+            <button key={k} type="button" onClick={() => toggleLevel(k)} aria-pressed={on}
+              title={on ? `Hide ${l.short.toLowerCase()}` : `Show ${l.short.toLowerCase()}`}
+              className="text-[11px] px-2 py-1 rounded-lg border flex items-center gap-1.5 cursor-pointer"
+              style={on ? { backgroundColor: TONE[k].bg, borderColor: TONE[k].fg, color: 'var(--text-primary)' } : { ...subtle, ...secondary, opacity: 0.55 }}>
+              <span className="w-2.5 h-2.5 rounded" style={{ backgroundColor: TONE[k].fg }} />
+              {l.short}<span className="font-semibold tabular-nums">{counts[k] || 0}</span>
+            </button>
+          );
+        })}
+      </div>
+
       <div className="flex-1 rounded-xl border p-4 text-sm leading-loose lg:overflow-y-auto space-y-3" style={{ ...subtle, ...primary }}>
         {paras.map((p) => (
           <p key={p.id}>
             {p.items.map(([s, i]) => {
               const lv = levelOf.get(i);
+              if (!lv) return <span key={i}>{s.text}{' '}</span>;
+              const visible = show.has(lv.level);
+              const isSel = selected === lv.n;
               return (
-                <span key={i} title={`Passage ${lv.n + 1} (${lv.words} words): ${LEVELS[lv.level].label}`} className="rounded px-0.5"
-                  style={{ backgroundColor: TONE[lv.level].bg, boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' }}>{s.text}{' '}</span>
+                <span key={i} role="button" tabIndex={0} onClick={() => onSelect(lv.n)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(lv.n); } }}
+                  title={`${LEVELS[lv.level].label} — ${lv.words} words. Click to humanize or edit this part.`}
+                  className="rounded px-0.5 cursor-pointer transition-opacity"
+                  style={{
+                    backgroundColor: visible ? TONE[lv.level].bg : 'transparent',
+                    opacity: visible ? 1 : 0.4,
+                    outline: isSel ? `2px solid ${TONE[lv.level].fg}` : 'none',
+                    boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone',
+                  }}>{s.text}{' '}</span>
               );
             })}
           </p>
         ))}
       </div>
-      <p className="text-[11px] mt-2" style={muted}>Colours cover passages of about 180 words. Single sentences are too short to judge. Headings and reference lists are left out.</p>
+      <p className="text-[11px] mt-2" style={muted}>
+        Use the chips to show only certain marks. Click any marked part to humanize or edit just that part. Headings and reference lists are left out.
+      </p>
     </div>
   );
 }
@@ -371,12 +507,33 @@ function HumanizeTab({ model, text, setText, onOpenFile, isReading, onCopy, onAp
   const [source, setSource] = useState(null);
   const [strength, setStrength] = useState('balanced');
   const [contractions, setContractions] = useState(false);
+  const [onlyFlagged, setOnlyFlagged] = useState(false);
   const [rejected, setRejected] = useState(new Set());
 
   const isActive = source !== null && source === text;
   const draft = useMemo(() => (isActive ? humanize(source, { strength, contractions }) : null), [isActive, source, strength, contractions]);
-  const accepted = useMemo(() => new Set((draft?.edits || []).map((e) => e.id).filter((id) => !rejected.has(id))), [draft, rejected]);
-  const output = useMemo(() => (draft ? applyEdits(draft, accepted) : ''), [draft, accepted]);
+
+  // When "only flagged" is on, keep only edits that fall inside an AI-flagged passage.
+  const flaggedSpans = useMemo(() => {
+    if (!onlyFlagged || !model || !isActive) return null;
+    const r = detect(model, source);
+    if (r.status !== 'ok') return [];
+    const sp = locateAll(source, r.sentences);
+    return r.passages.filter((p) => p.level === 'strong' || p.level === 'some').map((p) => unitSpan(sp, p.sentences)).filter(Boolean);
+  }, [onlyFlagged, model, isActive, source]);
+  const pieceStart = useMemo(() => {
+    const starts = []; let o = 0;
+    (draft?.pieces || []).forEach((p) => { starts.push(o); o += p.text.length; });
+    return starts;
+  }, [draft]);
+  const edits = useMemo(() => {
+    if (!draft) return [];
+    if (!flaggedSpans) return draft.edits;
+    return draft.edits.filter((e) => flaggedSpans.some(([a, b]) => pieceStart[e.id] >= a && pieceStart[e.id] < b));
+  }, [draft, flaggedSpans, pieceStart]);
+
+  const accepted = useMemo(() => new Set(edits.map((e) => e.id).filter((id) => !rejected.has(id))), [edits, rejected]);
+  const output = useMemo(() => (draft ? applyEdits({ pieces: draft.pieces, edits }, accepted) : ''), [draft, edits, accepted]);
   const notes = useMemo(() => (draft ? writerNotes(output) : []), [draft, output]);
   const scores = useMemo(() => {
     if (!model || !draft) return null;
@@ -402,6 +559,9 @@ function HumanizeTab({ model, text, setText, onOpenFile, isReading, onCopy, onAp
       </div>
       <label className="text-xs flex items-center gap-1.5 cursor-pointer" style={secondary}>
         <input type="checkbox" checked={contractions} onChange={(e) => setContractions(e.target.checked)} />Contractions (informal)
+      </label>
+      <label className="text-xs flex items-center gap-1.5 cursor-pointer" style={secondary} title="Leave parts that read as human-written untouched.">
+        <input type="checkbox" checked={onlyFlagged} onChange={(e) => setOnlyFlagged(e.target.checked)} />Only change flagged passages
       </label>
     </div>
   );
@@ -438,7 +598,7 @@ function HumanizeTab({ model, text, setText, onOpenFile, isReading, onCopy, onAp
         <div className="lg:col-span-3 space-y-3">
           <div className="rounded-xl border p-4 text-sm leading-relaxed whitespace-pre-wrap max-h-[52vh] overflow-y-auto" style={{ ...subtle, ...primary }}>
             {draft.pieces.map((p, i) => {
-              const edit = draft.edits.find((e) => e.id === i);
+              const edit = edits.find((e) => e.id === i);
               if (!edit) return <span key={i}>{p.text}</span>;
               const on = accepted.has(i);
               return (
@@ -478,10 +638,16 @@ function HumanizeTab({ model, text, setText, onOpenFile, isReading, onCopy, onAp
               </ul>
             </Section>
           )}
-          <Section title={draft.edits.length ? `${accepted.size} of ${draft.edits.length} change${draft.edits.length === 1 ? '' : 's'} applied` : 'No changes'}>
-            {!draft.edits.length && <p className="text-xs leading-relaxed" style={secondary}>No stock wording found. Anything left to improve is about content, so it needs you.</p>}
+          <Section title={edits.length ? `${accepted.size} of ${edits.length} change${edits.length === 1 ? '' : 's'} applied` : 'No changes'}>
+            {!edits.length && (
+              <p className="text-xs leading-relaxed" style={secondary}>
+                {onlyFlagged && flaggedSpans && flaggedSpans.length === 0
+                  ? 'No passages were flagged, so nothing was changed. Turn off “Only change flagged passages” to edit the whole text.'
+                  : 'No stock wording found. Anything left to improve is about content, so it needs you.'}
+              </p>
+            )}
             <ul className="space-y-3 max-h-[40vh] overflow-y-auto">
-              {draft.edits.map((e) => (
+              {edits.map((e) => (
                 <li key={e.id}>
                   <label className="flex gap-2 cursor-pointer text-xs leading-relaxed" style={secondary}>
                     <input type="checkbox" className="mt-0.5 shrink-0" checked={accepted.has(e.id)} onChange={() => toggle(e.id)} />

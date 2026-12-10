@@ -112,9 +112,23 @@ x = pd.read_csv(D / "ielts.csv").drop_duplicates("essay").sample(3600, random_st
 for i, t in enumerate(x.essay.astype(str)):
     add(t, 0, "exam_ielts" if i % 6 == 0 else "ielts", "essay", role="exam" if i % 6 == 0 else "train")
 
-# Student essays by 2026 models: exam only
+# Student essays and LLM essays written for the same school prompts
+for name in ("essays_mix.jsonl", "essays_mix_test.jsonl"):
+    for r in jsonl(name):
+        t = r.get("essay", "")
+        a, b = t.rfind("Essay: "), t.find("Determine if the essay")
+        if a == -1 or b == -1:
+            continue
+        ai = "Large Language Model. </s>" in t[b:]
+        add(t[a + 7:b].strip(), int(ai), "essays", "student", "llm-essay" if ai else "human")
+
+# Student essays by 2026 models. Split by prompt, so the exam half is on topics
+# the detector never saw written by these models.
+EXAM_PROMPTS = {'"A Cowboy Who Rode the Waves"', "Cell phones at school", "Distance learning", "Exploring Venus",
+                "Facial action coding system", "Mandatory extracurricular activities", "Seeking multiple opinions", "The Face on Mars"}
 for r in pd.read_csv(D / "ai_essays.csv").itertuples():
-    add(r.text, 1, "exam_essays", "student", r.model, role="exam")
+    exam = r.prompt_name in EXAM_PROMPTS
+    add(r.text, 1, "exam_essays" if exam else "essays2026", "student", r.model, role="exam" if exam else "train")
 
 # DetectRL: matched arXiv / news / story / review text, plus rewritten AI text (test only)
 for f, model in [("Claude-instant", "claude-instant"), ("Google-PaLM", "google-palm"), ("ChatGPT", "chatgpt"), ("Llama-2-70b", "llama-2-70b")]:

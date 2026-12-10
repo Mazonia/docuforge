@@ -196,7 +196,7 @@ export default function AboutModal({ isOpen, onClose }) {
                     Export with Zero Shift
                   </h5>
                   <p className="text-xs leading-normal">
-                    Export pixel-perfect DOCX and PDF documents using Microsoft Word COM automation. Anchored letterheads, margins, and 2-page layouts are strictly preserved.
+                    Download Word (.docx) and PDF files. Letterheads, margins and two-page layouts stay exactly as they were.
                   </p>
                 </div>
               </div>
@@ -226,11 +226,11 @@ export default function AboutModal({ isOpen, onClose }) {
                 <div className="flex items-center space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                   <h5 className="font-bold text-xs" style={{ color: 'var(--text-primary)' }}>
-                    Run-Safe XML Substitution
+                    Formatting stays intact
                   </h5>
                 </div>
                 <p className="text-xs">
-                  Microsoft Word often fragments words and brackets across arbitrary run boundaries (<code>&lt;w:r&gt;</code>). DocuForge calculates character offsets across run splits, preserving original fonts, weights, colors, and line spacing without breaking Word formatting.
+                  Word often splits a single word into several invisibly formatted pieces. DocuForge fills fields across those splits, so fonts, weights, colours and line spacing stay exactly as they were.
                 </p>
               </div>
 
@@ -274,11 +274,11 @@ export default function AboutModal({ isOpen, onClose }) {
                 <div className="flex items-center space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                   <h5 className="font-bold text-xs" style={{ color: 'var(--text-primary)' }}>
-                    Dual Live & Realistic PDF Previews
+                    Live preview and page view
                   </h5>
                 </div>
                 <p className="text-xs">
-                  Toggle between real-time interactive HTML markup preview and rasterized 150 DPI Word-generated pages to verify exact pagination and typography before downloading.
+                  Watch the document update as you type, then switch to the page view to see it as printed pages, with a page-count limit, before downloading.
                 </p>
               </div>
 
@@ -300,7 +300,7 @@ export default function AboutModal({ isOpen, onClose }) {
           {activeTab === 'faq' && (
             <div className="space-y-4">
               <div className="p-3 rounded-lg border text-xs" style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)' }}>
-                <span className="font-bold" style={{ color: 'var(--text-primary)' }}>Frequently Asked Questions:</span> Answers to common questions regarding Word templating, OpenXML run safety, batch production, and format fidelity.
+                <span className="font-bold" style={{ color: 'var(--text-primary)' }}>Frequently Asked Questions:</span> Answers to common questions about templates, batch documents, formatting and the AI tools.
               </div>
 
               <dl className="space-y-4 text-xs">
@@ -315,10 +315,10 @@ export default function AboutModal({ isOpen, onClose }) {
 
                 <div className="p-3 rounded-xl border space-y-1.5" style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)' }}>
                   <dt className="font-bold text-sm" style={{ color: 'var(--text-primary)' }}>
-                    How does DocuForge avoid the "Word font-breaking" problem of legacy Mail Merge?
+                    Why doesn’t DocuForge break my fonts the way Mail Merge can?
                   </dt>
                   <dd className="leading-relaxed">
-                    In standard DOCX files, words and brackets are frequently divided into multiple XML runs (<code>&lt;w:r&gt;</code>) when spellcheck or formatting changes occur. Naive string replacement corrupts or misses these tokens. DocuForge computes token character spans across the paragraph's run collection, substituting content in-place while keeping existing XML styles, fonts, and colors intact.
+                    Word often splits a word or a [field] into several invisibly formatted pieces, so simple find-and-replace misses it or mangles the formatting. DocuForge reads across those pieces and fills the field in place, keeping the existing fonts, sizes and colours.
                   </dd>
                 </div>
 
@@ -327,7 +327,7 @@ export default function AboutModal({ isOpen, onClose }) {
                     Why does DocuForge preserve letterheads and margins where other tools shift lines down?
                   </dt>
                   <dd className="leading-relaxed">
-                    Most Python DOCX libraries implicitly create blank header and footer XML parts when accessing section attributes. This causes Microsoft Word to insert default 0.5-inch margins, shifting floating letterheads and pushing content onto unexpected extra pages. DocuForge performs safe relationship checks before touching headers/footers, preserving exact original page geometry.
+                    Many document tools add empty header and footer sections when they edit a file, and Word then adds default margins that push letterheads and text down. DocuForge never adds sections your template doesn’t have, so the page geometry stays exactly as designed.
                   </dd>
                 </div>
 
@@ -336,7 +336,7 @@ export default function AboutModal({ isOpen, onClose }) {
                     Can I use PDF files as templates in DocuForge?
                   </dt>
                   <dd className="leading-relaxed">
-                    Yes. When an uploaded template is a PDF, DocuForge uses PyMuPDF layout analysis to extract text blocks, headings, and placeholder tags into an editable DOCX format, allowing you to customize and re-export to both DOCX and PDF seamlessly.
+                    Yes. DocuForge keeps the PDF’s design (logos, colour bands, signatures) as the page background and turns its text and [fields] into editable text in the same positions, so you can fill it and export to Word and PDF.
                   </dd>
                 </div>
 
@@ -351,10 +351,10 @@ export default function AboutModal({ isOpen, onClose }) {
 
                 <div className="p-3 rounded-xl border space-y-1.5" style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)' }}>
                   <dt className="font-bold text-sm" style={{ color: 'var(--text-primary)' }}>
-                    How does the Writing Studio detect AI-generated text?
+                    How does the AI Detector work?
                   </dt>
                   <dd className="leading-relaxed">
-                    It runs a linear classifier over the wording, sentence structure and style of your text — all on your device, with nothing uploaded. The model was trained on human and AI passages from eight model families (GPT, Claude, Gemini, Llama, Qwen, DeepSeek, Mistral and Grok) across essays, articles, abstracts, chat and Q&amp;A. The score is reported as two measured error rates, not a single percentage, and the <em>How accurate is this?</em> tab shows exactly how it did on text it was never trained on, frontier models included.
+                    It compares the wording, sentence structure and style of your text with patterns learned from human and AI writing, on your device, with nothing uploaded. It learned from on human and AI passages from eight model families (GPT, Claude, Gemini, Llama, Qwen, DeepSeek, Mistral and Grok) across essays, articles, abstracts, chat and Q&amp;A. The score is reported as two measured error rates, not a single percentage, and the <em>How accurate is this?</em> tab shows exactly how it did on text it was never trained on, frontier models included.
                   </dd>
                 </div>
 
@@ -372,7 +372,7 @@ export default function AboutModal({ isOpen, onClose }) {
                     What does the Humanizer do, and is it a way to cheat a detector?
                   </dt>
                   <dd className="leading-relaxed">
-                    It rewrites formulaic, machine-sounding prose into plainer language — swapping stock words, cutting filler openers and breaking up uniform sentences — and shows every change with its reason so you accept or undo each one. It never inserts hidden characters, look-alike letters or deliberate errors, and it leaves quotations, citations, numbers and <code>[fields]</code> untouched. Rewording alone rarely clears a detector; the studio says so and points out what only the author can fix.
+                    It rewrites formulaic, machine-sounding prose into plainer language. It swaps stock words, cuts filler openers and breaks up uniform sentences, and shows every change with its reason so you accept or undo each one. It never inserts hidden characters, look-alike letters or deliberate errors, and it leaves quotations, citations, numbers and <code>[fields]</code> untouched. Rewording alone rarely clears a detector, so it says so and points out what only the author can fix.
                   </dd>
                 </div>
               </dl>
@@ -419,7 +419,7 @@ export default function AboutModal({ isOpen, onClose }) {
             color: 'var(--text-muted)'
           }}
         >
-          <span>DocuForge Studio &copy; {new Date().getFullYear()} Mazonia. Built with native Word COM & Run-Safe XML.</span>
+          <span>DocuForge Studio &copy; {new Date().getFullYear()} Mazonia.</span>
           <button
             onClick={onClose}
             className="btn-tactile px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer"

@@ -47,6 +47,13 @@ const WORDS = [
   ['ever-evolving', 'ever-changing', 'fast-paced'], ['changing', 'changing', 'fast'],
   ['cutting-edge', 'state-of-the-art'], ['modern', 'modern'],
   ['a wide array of', 'a diverse range of', 'a wide variety of', 'a diverse array of'], ['a range of', 'a range of', 'a variety of', 'a range of'],
+  ['harness', 'harnesses', 'harnessed', 'harnessing'], ['use', 'uses', 'used', 'using'],
+  ['delve', 'delves', 'delved', 'delving'], ['explore', 'explores', 'explored', 'exploring'],
+  ['navigate', 'navigates', 'navigated', 'navigating'], ['handle', 'handles', 'handled', 'handling'],
+  ['boast', 'boasts', 'boasted', 'boasting'], ['have', 'has', 'had', 'having'],
+  ['robust', 'comprehensive', 'holistic', 'vast'], ['strong', 'thorough', 'overall', 'large'],
+  ['aforementioned'], ['earlier'],
+  ['vital', 'imperative', 'quintessential'], ['important', 'necessary', 'typical'],
 ];
 
 const PHRASES = [
@@ -58,11 +65,21 @@ const PHRASES = [
   [/\bnot only ((?:(?!\bnot only\b)[^.;:])+?),? but also\b/gi, '$1 and', '"Not only … but also" pattern'],
   [/\b(?:it is|it's) (?:important|crucial|essential|vital|worth) (?:to )?(?:note|noting|remember|mention|mentioning|recognize|recognise|emphasize|understand) that /gi, '', 'Filler announcement before the point'],
   [/\b(?:one must|we must|we should) (?:acknowledge|recognize|recognise) that /gi, '', 'Filler announcement before the point'],
+  [/\b(?:it is|it's) (?:evident|clear|apparent|obvious|undeniable) that /gi, '', 'Filler announcement before the point'],
+  [/\bpave(s|d)? the way for\b/gi, (m, s) => ({ s: 'makes way for', d: 'made way for' }[s] || 'make way for'), 'Cliché "pave the way"'],
+  [/\bshed(s|ding)? (?:some |much-needed )?light on\b/gi, (m, s) => ({ s: 'explains', ding: 'explaining' }[s] || 'explain'), 'Cliché "shed light on"'],
+  [/\bharness(es|ed|ing)? the (?:power|potential) of\b/gi, (m, s) => ({ es: 'uses', ed: 'used', ing: 'using' }[s] || 'use'), 'Cliché "harness the power of"'],
+  [/\bunlock(s|ed|ing)? the (?:full )?potential of\b/gi, (m, s) => ({ s: 'makes the most of', ed: 'made the most of', ing: 'making the most of' }[s] || 'make the most of'), 'Cliché "unlock the potential"'],
+  [/\bnavigat(?:e|es|ing) the (?:complexit(?:y|ies)|intricacies|nuances) of\b/gi, 'work through', 'Cliché "navigate the complexities of"'],
+  [/\ba key aspect of\b/gi, 'a main part of', 'Padded phrase "a key aspect of"'],
+  [/\ba game[- ]?changer\b/gi, 'a big change', 'Cliché "game-changer"'],
+  [/\bat the end of the day,? /gi, '', 'Filler "at the end of the day"'],
+  [/\bwhen it comes down to it,? /gi, '', 'Filler "when it comes down to it"'],
 ];
 
 // Openers that can be dropped without changing what the sentence says.
 const OPENERS = [
-  [/^(?:furthermore|moreover|additionally|in addition|notably|importantly|ultimately|overall|indeed|essentially),\s+/i, 'Formulaic transition at the start of a sentence'],
+  [/^(?:furthermore|moreover|additionally|in addition|notably|importantly|ultimately|overall|indeed|essentially|consequently|subsequently|hence|crucially|significantly|interestingly|remarkably),\s+/i, 'Formulaic transition at the start of a sentence'],
   [/^(?:in conclusion|to conclude|in summary|to summarize|to sum up|in essence),\s+/i, 'Formulaic conclusion opener'],
   [/^in (?:today's|the modern|this) (?:[\w-]+,? ){0,3}(?:world|age|era|landscape|society|environment),\s+/i, 'Generic scene-setting opener'],
   [/^(?:it is worth noting|it should be noted|needless to say|as we all know|it goes without saying)(?: that)?,?\s+/i, 'Filler announcement before the point'],

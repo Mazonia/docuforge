@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   Eye, 
   FileText, 
@@ -17,9 +17,11 @@ import {
   PlusCircle,
   PenLine,
   Image as ImageIcon,
-  LayoutTemplate as LayoutIcon
+  LayoutTemplate as LayoutIcon,
+  Download
 } from 'lucide-react';
-import { isBrowserTemplate, renderPreviewInBrowser } from '../docxEngine';
+import { isBrowserTemplate, renderPreviewInBrowser, generateDocxInBrowser } from '../docxEngine';
+import { serializeFields } from '../layout';
 import LayoutOverlay from './LayoutOverlay';
 
 // Legacy fallback for the static demo descriptor (no real .docx available).
@@ -207,7 +209,14 @@ export default function DocumentPreview({
   const [realisticPages, setRealisticPages] = useState([]);
   const [realisticPdfUrl, setRealisticPdfUrl] = useState(null);
   const [realisticLoading, setRealisticLoading] = useState(false);
+  const [realisticFailed, setRealisticFailed] = useState(false);
   const [currentPage, setCurrentPage] = useState(0);
+
+  // In-browser page view: the generated .docx laid out as pages.
+  const docxHostRef = useRef(null);
+  const docxFrameRef = useRef(null);
+  const [docxView, setDocxView] = useState({ status: 'idle', pages: 0, url: null, fit: 1 });
+  const inBrowser = isBrowserTemplate(template);
 
   // Selected text state for adding custom placeholder
   const [selectedText, setSelectedText] = useState('');
@@ -264,12 +273,69 @@ export default function DocumentPreview({
   useEffect(() => {
     setRealisticPages([]);
     setRealisticPdfUrl(null);
+    setRealisticFailed(false);
+    setDocxView((v) => { if (v.url) URL.revokeObjectURL(v.url); return { status: 'idle', pages: 0, url: null, fit: 1 }; });
   }, [template?.filepath]);
+
+  const fitPages = useCallback(() => {
+    const host = docxHostRef.current; const frame = docxFrameRef.current;
+    const page = host?.querySelector('section.docx');
+    if (!page || !frame) return;
+    const fit = Math.min(1, (frame.clientWidth - 24) / page.offsetWidth);
+    setDocxView((v) => (Math.abs(v.fit - fit) > 0.01 ? { ...v, fit } : v));
+  }, []);
+
+  const renderDocxPages = useCallback(async () => {
+    if (!template?.filepath || !docxHostRef.current) return;
+    setDocxView((v) => ({ ...v, status: 'loading' }));
+    let url = null;
+    try {
+      const blob = await generateDocxInBrowser(template.filepath, {
+        replacements: replacements || {},
+        hiddenClauses,
+        insertions,
+        overlayFields: serializeFields(layoutFields),
+      });
+      url = URL.createObjectURL(blob);
+      const { renderAsync } = await import('docx-preview');
+      const host = docxHostRef.current;
+      if (!host) return;
+      host.innerHTML = '';
+      await renderAsync(blob, host, null, {
+        className: 'docx', inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: false,
+        renderHeaders: true, renderFooters: true, renderFootnotes: true, useBase64URL: true, experimental: true,
+      });
+      const pages = host.querySelectorAll('section.docx').length;
+      if (!pages) throw new Error('no pages');
+      setDocxView((v) => { if (v.url) URL.revokeObjectURL(v.url); return { status: 'ok', pages, url, fit: v.fit }; });
+      requestAnimationFrame(fitPages);
+    } catch (err) {
+      console.error('Page view failed:', err);
+      setDocxView((v) => { if (v.url && v.url !== url) URL.revokeObjectURL(v.url); return { status: 'error', pages: 0, url, fit: 1 }; });
+    }
+  }, [template?.filepath, replacements, hiddenClauses, insertions, layoutFields, fitPages]);
+
+  // Page view follows edits (debounced) while it is open.
+  useEffect(() => {
+    if (viewMode !== 'realistic' || !inBrowser) return undefined;
+    const t = setTimeout(renderDocxPages, 450);
+    return () => clearTimeout(t);
+  }, [viewMode, inBrowser, renderDocxPages]);
+
+  useEffect(() => {
+    if (viewMode !== 'realistic' || !inBrowser || !docxFrameRef.current) return undefined;
+    const ro = new ResizeObserver(() => fitPages());
+    ro.observe(docxFrameRef.current);
+    return () => ro.disconnect();
+  }, [viewMode, inBrowser, fitPages]);
 
   // 2. Fetch realistic preview
   const fetchRealisticPreview = async () => {
     if (!template?.filepath) return;
+    if (isBrowserTemplate(template)) { renderDocxPages(); return; }
     setRealisticLoading(true);
+    setRealisticFailed(false);
+    let ok = false;
     try {
       const resp = await fetch('/api/preview/render-doc', {
         method: 'POST',
@@ -289,12 +355,14 @@ export default function DocumentPreview({
           setRealisticPages(data.pages);
           setRealisticPdfUrl(data.pdf_url);
           setCurrentPage(0);
+          ok = true;
         }
       }
     } catch (err) {
       console.error("Realistic preview error:", err);
     } finally {
       setRealisticLoading(false);
+      if (!ok) setRealisticFailed(true);
     }
   };
 
@@ -319,7 +387,8 @@ export default function DocumentPreview({
     window.print();
   };
 
-  const isOverBudget = pageBudget > 0 && realisticPages.length > pageBudget;
+  const pageCount = inBrowser ? docxView.pages : realisticPages.length;
+  const isOverBudget = pageBudget > 0 && pageCount > pageBudget;
 
   if (!template) {
     return (
@@ -398,13 +467,13 @@ export default function DocumentPreview({
               color: viewMode === 'realistic' ? '#FFFFFF' : 'var(--text-primary)'
             }}
           >
-            Realistic Word / PDF
+            Page view
           </button>
         </div>
 
         {/* Center: Page Budget Guard & Active Recipient Badge */}
         <div className="flex items-center gap-2">
-          {viewMode === 'realistic' && realisticPages.length > 0 && (
+          {viewMode === 'realistic' && pageCount > 0 && (
             <div className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
               isOverBudget 
                 ? 'bg-rose-500/15 border-rose-500/40 text-rose-400' 
@@ -412,7 +481,7 @@ export default function DocumentPreview({
             }`}>
               {isOverBudget ? <AlertTriangle size={12} /> : <BookmarkCheck size={12} />}
               <span>
-                Page Budget: {realisticPages.length} / {pageBudget || '∞'} {isOverBudget && '(Budget Exceeded!)'}
+                {inBrowser ? 'About ' : ''}{pageCount} of {pageBudget || '∞'} page{pageBudget === 1 ? '' : 's'} {isOverBudget && '(over the limit)'}
               </span>
             </div>
           )}
@@ -430,12 +499,12 @@ export default function DocumentPreview({
           {viewMode === 'realistic' && (
             <button
               onClick={fetchRealisticPreview}
-              disabled={realisticLoading}
+              disabled={realisticLoading || docxView.status === 'loading'}
               className="p-1 rounded-lg border hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               style={{ borderColor: 'var(--border-color)' }}
-              title="Refresh realistic Word/PDF preview"
+              title="Refresh the page view"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${realisticLoading ? 'animate-spin' : ''}`} style={{ color: 'var(--color-primary)' }} />
+              <RefreshCw className={`w-3.5 h-3.5 ${realisticLoading || docxView.status === 'loading' ? 'animate-spin' : ''}`} style={{ color: 'var(--color-primary)' }} />
             </button>
           )}
 
@@ -515,7 +584,7 @@ export default function DocumentPreview({
           <div className="mx-auto" style={{ maxWidth: '750px', width: '100%' }}>
             <div className="mb-3 flex items-center justify-center gap-2 text-[11px] font-medium" style={{ color: 'var(--color-primary)' }}>
               <LayoutIcon className="w-3.5 h-3.5" />
-              <span>Placement mode — drag a box to move it, drag its right edge to resize. Verify exact output in “Realistic Word / PDF”.</span>
+              <span>Placement mode — drag a box to move it, drag its right edge to resize. Check the result in “Page view”.</span>
             </div>
             <div
               onClick={() => onDeselectField?.()}
@@ -615,36 +684,51 @@ export default function DocumentPreview({
             )}
           </div>
         ) : (
-          /* Mode 3: Realistic Word/PDF Genuine Pages */
+          /* Mode 3: Page view */
           <div className="flex flex-col items-center space-y-6">
-            {realisticLoading ? (
+            {inBrowser ? (
+              <div ref={docxFrameRef} className="w-full relative">
+                {docxView.status === 'error' ? (
+                  <PreviewUnavailable url={docxView.url} />
+                ) : (
+                  <>
+                    {docxView.status !== 'ok' && (
+                      <div className="py-24 text-center">
+                        <RefreshCw className="w-7 h-7 animate-spin mx-auto mb-3" style={{ color: 'var(--color-primary)' }} />
+                        <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>Preparing pages…</p>
+                      </div>
+                    )}
+                    <div className="df-docx flex justify-center" style={{ display: docxView.status === 'ok' ? 'flex' : 'none' }}>
+                      <div ref={docxHostRef} style={{ zoom: docxView.fit * (zoom / 100) }} />
+                    </div>
+                    {docxView.status === 'ok' && (
+                      <p className="text-[11px] text-center mt-3" style={{ color: 'var(--text-muted)' }}>
+                        Page breaks can differ slightly from Word. Download the document for the exact layout.
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            ) : realisticLoading ? (
               <div className="py-24 text-center">
                 <RefreshCw className="w-8 h-8 animate-spin mx-auto mb-3" style={{ color: 'var(--color-primary)' }} />
                 <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  Rendering Authentic Word Document Pages...
-                </p>
-                <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>
-                  Converting with Microsoft Word COM engine for pixel-perfect pagination.
+                  Preparing pages…
                 </p>
               </div>
-            ) : realisticPages.length === 0 && template?.browser_mode ? (
-              <div className="py-20 text-center max-w-sm mx-auto">
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  Realistic page rendering uses Microsoft Word through the desktop app (<code className="font-mono">python run.py</code>).
-                  In the browser, generate the .docx and open it in Word to see the exact pages.
-                </p>
-              </div>
+            ) : realisticFailed && realisticPages.length === 0 ? (
+              <PreviewUnavailable />
             ) : realisticPages.length === 0 ? (
               <div className="py-20 text-center">
                 <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  Click below to generate realistic print preview.
+                  See the document as printed pages.
                 </p>
                 <button
                   onClick={fetchRealisticPreview}
                   className="btn-tactile mt-3 px-4 py-2 rounded-xl text-xs font-semibold shadow-xs"
                   style={{ backgroundColor: 'var(--color-primary)', color: '#FFFFFF' }}
                 >
-                  Render Realistic Document View
+                  Show pages
                 </button>
               </div>
             ) : (
@@ -706,6 +790,23 @@ export default function DocumentPreview({
         )}
       </div>
 
+    </div>
+  );
+}
+
+function PreviewUnavailable({ url = null }) {
+  return (
+    <div className="py-20 text-center max-w-sm mx-auto">
+      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+        The page view couldn’t load. Download the document to see it.
+      </p>
+      {url && (
+        <a href={url} download="preview.docx"
+          className="btn-tactile inline-flex items-center gap-1.5 mt-3 px-4 py-2 rounded-xl text-xs font-semibold"
+          style={{ backgroundColor: 'var(--color-primary)', color: 'var(--color-primary-text)' }}>
+          <Download className="w-3.5 h-3.5" />Download .docx
+        </a>
+      )}
     </div>
   );
 }
