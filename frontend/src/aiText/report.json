@@ -1,0 +1,194 @@
+{
+ "totals": {
+  "human": {
+   "n": 1226,
+   "strong": 8,
+   "some": 35,
+   "unclear": 505,
+   "human": 678
+  },
+  "ai2026": {
+   "n": 655,
+   "strong": 143,
+   "some": 233,
+   "unclear": 275,
+   "human": 4
+  },
+  "edited": {
+   "n": 2544,
+   "strong": 1775,
+   "some": 449,
+   "unclear": 306,
+   "human": 14
+  }
+ },
+ "rows": [
+  {
+   "kind": "2026",
+   "name": "claude-haiku-4-5",
+   "n": 12,
+   "strong": 8,
+   "some": 3,
+   "unclear": 1,
+   "human": 0
+  },
+  {
+   "kind": "2026",
+   "name": "gpt-oss-120b",
+   "n": 12,
+   "strong": 7,
+   "some": 3,
+   "unclear": 2,
+   "human": 0
+  },
+  {
+   "kind": "2026",
+   "name": "gpt-4.1",
+   "n": 12,
+   "strong": 6,
+   "some": 3,
+   "unclear": 3,
+   "human": 0
+  },
+  {
+   "kind": "2026",
+   "name": "gemini-3.8-flash",
+   "n": 150,
+   "strong": 56,
+   "some": 53,
+   "unclear": 41,
+   "human": 0
+  },
+  {
+   "kind": "2026",
+   "name": "qwen-3.8-27b",
+   "n": 8,
+   "strong": 2,
+   "some": 4,
+   "unclear": 2,
+   "human": 0
+  },
+  {
+   "kind": "2026",
+   "name": "claude-haiku-5-5",
+   "n": 150,
+   "strong": 31,
+   "some": 68,
+   "unclear": 51,
+   "human": 0
+  },
+  {
+   "kind": "2026",
+   "name": "gpt-5.4-mini",
+   "n": 150,
+   "strong": 25,
+   "some": 74,
+   "unclear": 51,
+   "human": 0
+  },
+  {
+   "kind": "2026",
+   "name": "claude-sonnet-5-5",
+   "n": 149,
+   "strong": 8,
+   "some": 21,
+   "unclear": 116,
+   "human": 4
+  },
+  {
+   "kind": "2026",
+   "name": "claude-opus-5",
+   "n": 12,
+   "strong": 0,
+   "some": 4,
+   "unclear": 8,
+   "human": 0
+  },
+  {
+   "kind": "edited",
+   "name": "AI text polished by another AI",
+   "n": 853,
+   "strong": 776,
+   "some": 46,
+   "unclear": 28,
+   "human": 3
+  },
+  {
+   "kind": "edited",
+   "name": "AI text run through a paraphrasing tool",
+   "n": 831,
+   "strong": 507,
+   "some": 171,
+   "unclear": 145,
+   "human": 8
+  },
+  {
+   "kind": "edited",
+   "name": "AI text translated and back",
+   "n": 860,
+   "strong": 492,
+   "some": 232,
+   "unclear": 133,
+   "human": 3
+  },
+  {
+   "kind": "human",
+   "name": "US college admission essays",
+   "n": 70,
+   "strong": 2,
+   "some": 10,
+   "unclear": 56,
+   "human": 2
+  },
+  {
+   "kind": "human",
+   "name": "Test essays by English learners (TOEFL)",
+   "n": 88,
+   "strong": 1,
+   "some": 0,
+   "unclear": 32,
+   "human": 55
+  },
+  {
+   "kind": "human",
+   "name": "Wikipedia articles (before 2022)",
+   "n": 155,
+   "strong": 1,
+   "some": 5,
+   "unclear": 97,
+   "human": 52
+  },
+  {
+   "kind": "human",
+   "name": "Academic papers, non-English-speaking countries",
+   "n": 177,
+   "strong": 1,
+   "some": 4,
+   "unclear": 111,
+   "human": 61
+  },
+  {
+   "kind": "human",
+   "name": "Practice essays by English learners (IELTS)",
+   "n": 591,
+   "strong": 3,
+   "some": 5,
+   "unclear": 114,
+   "human": 469
+  },
+  {
+   "kind": "human",
+   "name": "Stanford student project abstracts",
+   "n": 145,
+   "strong": 0,
+   "some": 11,
+   "unclear": 95,
+   "human": 39
+  }
+ ],
+ "family": {
+  "asked": 143,
+  "named": 16,
+  "right": 14
+ }
+}

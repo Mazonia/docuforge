@@ -405,6 +405,34 @@ function canvasBlob(canvas, type, quality) {
 // Entry point
 // ---------------------------------------------------------------------------
 
+/** Plain text of a PDF. Blank lines mark paragraph gaps. */
+export async function readPdfText(file) {
+  const pdfjs = await loadPdfJs();
+  let pdf;
+  try {
+    pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+  } catch (err) {
+    if (err?.name === 'PasswordException') throw new Error('This PDF is password-protected. Remove the password and try again.');
+    throw new Error(`This file could not be opened as a PDF (${err?.message || err}).`);
+  }
+  const pages = [];
+  for (let n = 1; n <= Math.min(pdf.numPages, MAX_PAGES); n += 1) {
+    const { items } = await (await pdf.getPage(n)).getTextContent();
+    let out = ''; let lastY = null; let lineHeight = 12;
+    for (const it of items) {
+      if (it.str === undefined) continue;
+      const y = it.transform[5];
+      if (it.height) lineHeight = it.height;
+      if (lastY !== null && Math.abs(y - lastY) > 2) out += Math.abs(y - lastY) > lineHeight * 1.8 ? '\n\n' : '\n';
+      out += it.str;
+      lastY = y;
+    }
+    pages.push(out);
+  }
+  // Words broken across lines ("infor-\nmation") are joined again.
+  return pages.join('\n').replace(/([a-z])-\n([a-z])/g, '$1$2');
+}
+
 /** Converts a PDF File into a .docx File that keeps the PDF's look. */
 export async function convertPdfToDocxFile(file) {
   const pdfjs = await loadPdfJs();

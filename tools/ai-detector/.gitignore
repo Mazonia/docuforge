@@ -1,0 +1,5 @@
+venv/
+feat/
+data/
+corpus.jsonl
+*.log

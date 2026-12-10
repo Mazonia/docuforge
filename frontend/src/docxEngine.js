@@ -764,6 +764,12 @@ function paragraphChunks(xmlDoc) {
     .filter((t) => t.trim());
 }
 
+/** Body text of a .docx, one paragraph per line (headers and footers are left out). */
+export async function readDocxText(file) {
+  const { xmlDoc } = await openPackage(await file.arrayBuffer());
+  return paragraphChunks(xmlDoc).join('\n\n');
+}
+
 /** Reads an uploaded .docx entirely in the browser and returns a template descriptor. */
 export async function loadTemplateInBrowser(file) {
   const buffer = await file.arrayBuffer();

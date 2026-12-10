@@ -13,6 +13,7 @@ import TemplateDrawer from './components/TemplateDrawer';
 import SignatureModal from './components/SignatureModal';
 import ContentComposer from './components/ContentComposer';
 import LayoutPanel from './components/LayoutPanel';
+import WritingStudio from './components/WritingStudio';
 import { serializeFields } from './layout';
 import { DEMO_TEMPLATE, DEMO_SAMPLE_FILE } from './demoData';
 import {
@@ -89,6 +90,10 @@ export default function App() {
 
   // About & FAQ Modal State
   const [isAboutOpen, setIsAboutOpen] = useState(false);
+
+  // Writing Studio (AI-text detector & humanizer). seedText / applyTarget let the
+  // "Write into your template" panel send a slot's text in and take the result back.
+  const [studio, setStudio] = useState(null); // null | { tab, text, slotId }
 
   // Status info from backend
   const [serverStatus, setServerStatus] = useState(null);
@@ -511,6 +516,7 @@ export default function App() {
       setActiveSlotId={setActiveSlotId}
       focusSignal={composerFocusSignal}
       compact={compact}
+      onOpenStudio={(text, slotId) => setStudio({ tab: 'humanize', text, slotId })}
     />
   );
 
@@ -556,6 +562,7 @@ export default function App() {
         onOpenAbout={() => setIsAboutOpen(true)}
         onOpenTemplateDrawer={() => setIsTemplateDrawerOpen(true)}
         onOpenSignatureModal={() => setIsGlobalSigOpen(true)}
+        onOpenStudio={() => setStudio({ tab: 'check', text: '' })}
       />
 
       {/* Main Content: Naturally Responsive Container (Scales based on Window Size) */}
@@ -755,6 +762,19 @@ export default function App() {
         onClose={() => setIsGlobalSigOpen(false)}
         onSave={(sig) => setSignatureDataUrl(sig)}
         currentSignature={signatureDataUrl}
+      />
+
+      {/* Writing Studio: AI-text detector & humanizer (all on-device) */}
+      <WritingStudio
+        isOpen={studio !== null}
+        onClose={() => setStudio(null)}
+        initialTab={studio?.tab || 'check'}
+        initialText={studio?.text || ''}
+        onApply={studio?.slotId ? (newText) => {
+          setInsertions(prev => ({ ...prev, [studio.slotId]: newText }));
+          setActiveSlotId(studio.slotId);
+        } : null}
+        applyLabel="Put back into template"
       />
 
     </div>

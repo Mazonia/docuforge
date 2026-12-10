@@ -11,7 +11,8 @@ import {
   ChevronDown,
   ChevronUp,
   CheckCircle2,
-  MapPin
+  MapPin,
+  ScanSearch
 } from 'lucide-react';
 
 /**
@@ -27,7 +28,8 @@ export default function ContentComposer({
   activeSlotId,
   setActiveSlotId,
   focusSignal = 0,
-  compact = false
+  compact = false,
+  onOpenStudio
 }) {
   const slots = template?.content_slots || [];
   const placeholders = template?.placeholders || [];
@@ -241,6 +243,8 @@ export default function ContentComposer({
                 </div>
               )}
               <div className="flex-1" />
+              {onOpenStudio && value.trim().split(/\s+/).length >= 40 &&
+                toolbarButton('Check for AI writing and humanize this text', ScanSearch, () => onOpenStudio(value, activeSlot.id), 'AI check')}
               {value && toolbarButton('Clear this space', Eraser, () => setValue(''), 'Clear')}
             </div>
             <textarea

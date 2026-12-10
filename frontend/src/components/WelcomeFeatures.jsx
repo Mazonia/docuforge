@@ -121,8 +121,10 @@ export default function WelcomeFeatures({ onLoadDemo, isDemoLoading }) {
             body="Highlight any phrase in the preview to turn it into a reusable fill-in field — no need to re-edit the source document." />
           <Feature icon={ShieldCheck} tint="primary" title="Zero-shift margin safety"
             body="Inspects document relationships to avoid phantom header margins, so anchored letterheads and 2-page layouts never spill onto extra pages." />
+          <Feature icon={ScanLine} tint="accent" title="AI-text detector & humanizer"
+            body="Check any text for AI-generated writing and see which passages look machine-written, then rewrite stock phrasing into plainer prose — every change explained, and all on your device." />
           <Feature icon={Lock} tint="accent" title="Offline & private"
-            body="No cloud tokens, no telemetry, no data leaving your machine. Parsing, editing and PDF export all run locally." />
+            body="No cloud tokens, no telemetry, no data leaving your machine. Parsing, editing, detection and PDF export all run locally." />
         </div>
       </section>
 

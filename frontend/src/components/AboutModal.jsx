@@ -348,6 +348,33 @@ export default function AboutModal({ isOpen, onClose }) {
                     Yes. The Multi-Client Tabular Grid lets you specify unique terms for tens or hundreds of recipients, import client lists from CSV spreadsheets, and export all generated files into a neatly organized ZIP archive.
                   </dd>
                 </div>
+
+                <div className="p-3 rounded-xl border space-y-1.5" style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)' }}>
+                  <dt className="font-bold text-sm" style={{ color: 'var(--text-primary)' }}>
+                    How does the Writing Studio detect AI-generated text?
+                  </dt>
+                  <dd className="leading-relaxed">
+                    It runs a linear classifier over the wording, sentence structure and style of your text — all on your device, with nothing uploaded. The model was trained on human and AI passages from eight model families (GPT, Claude, Gemini, Llama, Qwen, DeepSeek, Mistral and Grok) across essays, articles, abstracts, chat and Q&amp;A. The score is reported as two measured error rates, not a single percentage, and the <em>How accurate is this?</em> tab shows exactly how it did on text it was never trained on, frontier models included.
+                  </dd>
+                </div>
+
+                <div className="p-3 rounded-xl border space-y-1.5" style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)' }}>
+                  <dt className="font-bold text-sm" style={{ color: 'var(--text-primary)' }}>
+                    Can I rely on the detector to accuse someone of using AI?
+                  </dt>
+                  <dd className="leading-relaxed">
+                    No. No detector can prove who wrote a text; it measures resemblance, and it is deliberately tuned so that fewer than 1 in 100 genuinely human passages get a strong verdict. English learners, short texts and careful AI editing all push results toward “can’t tell”. Treat it as one signal, read the marked passages yourself, and follow the AI-use rules that apply to you.
+                  </dd>
+                </div>
+
+                <div className="p-3 rounded-xl border space-y-1.5" style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)' }}>
+                  <dt className="font-bold text-sm" style={{ color: 'var(--text-primary)' }}>
+                    What does the Humanizer do, and is it a way to cheat a detector?
+                  </dt>
+                  <dd className="leading-relaxed">
+                    It rewrites formulaic, machine-sounding prose into plainer language — swapping stock words, cutting filler openers and breaking up uniform sentences — and shows every change with its reason so you accept or undo each one. It never inserts hidden characters, look-alike letters or deliberate errors, and it leaves quotations, citations, numbers and <code>[fields]</code> untouched. Rewording alone rarely clears a detector; the studio says so and points out what only the author can fix.
+                  </dd>
+                </div>
               </dl>
 
               {/* GitHub Link Card */}

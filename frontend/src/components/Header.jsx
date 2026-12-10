@@ -1,15 +1,16 @@
 import React from 'react';
-import { FileText, Sun, Moon, FolderOpen, Sparkles, HelpCircle, FolderGit2, PenTool } from 'lucide-react';
+import { FileText, Sun, Moon, FolderOpen, Sparkles, HelpCircle, FolderGit2, PenTool, ScanSearch } from 'lucide-react';
 
-export default function Header({ 
-  isDark, 
-  setIsDark, 
-  onOpenFolder, 
-  onLoadSample, 
-  isSampleLoading, 
+export default function Header({
+  isDark,
+  setIsDark,
+  onOpenFolder,
+  onLoadSample,
+  isSampleLoading,
   onOpenAbout,
   onOpenTemplateDrawer,
-  onOpenSignatureModal
+  onOpenSignatureModal,
+  onOpenStudio
 }) {
   return (
     <header className="sticky top-0 z-40 backdrop-blur-md border-b transition-colors"
@@ -39,7 +40,17 @@ export default function Header({
 
         {/* Action Controls */}
         <div className="flex items-center space-x-3">
-          
+
+          {/* Writing Studio: AI-text detector & humanizer */}
+          <button
+            onClick={onOpenStudio}
+            className="btn-tactile text-xs font-semibold px-3 py-2 rounded-xl border flex items-center space-x-1.5 transition-all cursor-pointer bg-slate-900 border-slate-700 text-slate-200 hover:border-[#00CED1]"
+            title="Check text for AI-generated writing, and rewrite machine-sounding prose into plainer language"
+          >
+            <ScanSearch className="w-3.5 h-3.5 text-[#00CED1]" />
+            <span className="hidden sm:inline">Writing Studio</span>
+          </button>
+
           {/* Template Workspace Drawer Toggle (Suggestion 7) */}
           <button
             onClick={onOpenTemplateDrawer}

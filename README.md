@@ -75,6 +75,13 @@ It replaces fragile legacy Mail Merge tools with **run-safe OpenXML AST substitu
    - Interactive HTML5 canvas with stylus and touch support to draw signatures, plus a transparent PNG upload tab.
    - Automatically embeds vector-clean signatures into Word tables and PDF pages directly replacing the placeholder anchor without shifting borders or margins.
 
+11. **Writing Studio — AI-Text Detector & Humanizer** (`frontend/src/aiText/`, `tools/ai-detector/`):
+    - **On-device detector.** A quantised linear model (≈1.2 MB) scores a passage on its wording, sentence structure and 40 interpretable style measurements. Nothing is uploaded. It was trained on human and AI text from eight model families — GPT/OpenAI, Claude/Anthropic, Gemini & Gemma/Google, Llama/Meta, Qwen, DeepSeek, Mistral and Grok — across essays, encyclopedic and academic prose, chat answers and Q&A.
+    - **Honest reporting.** Instead of one made-up percentage, the verdict shows two *measured* rates: how often human-written and AI-written test passages of the same length score at least this high. The score is **calibrated leave-one-source-out**, so the error rates reflect the drop that comes with unfamiliar writing. Long texts are marked passage-by-passage, so mixed human/AI documents show *where*.
+    - **Verified, not claimed.** On text held out of training, the model flags **≈0.6%** of genuinely human passages as "strong AI" (worst case US college essays at ~3%) while giving "some" or "strong" to **~57%** of passages from 2026 models. Frontier models (Claude Opus 5, Sonnet 5.5) largely evade it — the *How accurate is this?* tab reports this plainly rather than hiding it. See [`tools/ai-detector/README.md`](tools/ai-detector/README.md) to reproduce.
+    - **Hidden-text checks.** Invisible zero-width characters and look-alike (Cyrillic/Greek) letters used to fool detectors are detected, counted and stripped before scoring.
+    - **Humanizer.** Rewrites formulaic prose — stock words ("delve", "leverage", "crucial"), filler openers, "plays a vital role" clichés, dash pairs and uniform sentence lengths — into plainer language. Every edit is shown with its reason and is individually reversible; quotations, citations, numbers and `[fields]` are never touched. It adds **no** hidden characters or deliberate errors, shows a before/after detector result, and lists the things only the author can fix.
+
 10. **Multi-Template Workspace Drawer**:
     - Switch between preset templates (e.g., *Nova Vanguard Space Ranger Contract*) or custom uploads while retaining all recipient matrix rows, formulas, and digital signatures in the active session.
 
