@@ -1,0 +1,1 @@
+.df-chap{--on:0;color:color-mix(in oklab, #008b8e calc(var(--on) * 100%), #7b8798);transform:translateY(calc(var(--on) * -2px))}.dark .df-chap{color:color-mix(in oklab, #2ee5e8 calc(var(--on) * 100%), #6f7c90)}.df-chap:after{content:"";background:color-mix(in oklab, #00a9ac calc(var(--on) * 100%), #a3adbb);width:1px;height:9px;position:absolute;top:22px;left:50%}

@@ -22,6 +22,8 @@ Website: https://mazonia.github.io/docuforge/
 2. Write and place: type into the letterhead, then drag references, serials and dates to the exact spot. DocuForge suggests a layout automatically.
 3. Export: one document, or a batch from a spreadsheet zipped together, as .docx and PDF.
 
+A scroll-through walkthrough of one template becoming a batch of certificates is at https://mazonia.github.io/docuforge/story.html
+
 ## Questions
 
 - What is DocuForge Studio? A tool that fills Word and PDF templates for one recipient or hundreds, keeping the original layout, and that checks text for AI writing and rewrites stock phrasing into plainer language.

@@ -10,7 +10,12 @@ export default function EmailDispatchModal({
   const [smtpHost, setSmtpHost] = useState(localStorage.getItem("docuforge_smtp_host") || "smtp.gmail.com");
   const [smtpPort, setSmtpPort] = useState(localStorage.getItem("docuforge_smtp_port") || "587");
   const [smtpUser, setSmtpUser] = useState(localStorage.getItem("docuforge_smtp_user") || "");
-  const [smtpPass, setSmtpPass] = useState(localStorage.getItem("docuforge_smtp_pass") || "");
+  // The mail password stays in memory for this session only. Older versions saved it in
+  // localStorage in plain text, so clear any copy left behind.
+  const [smtpPass, setSmtpPass] = useState(() => {
+    try { localStorage.removeItem("docuforge_smtp_pass"); } catch { /* ignore */ }
+    return "";
+  });
   const [fromEmail, setFromEmail] = useState(localStorage.getItem("docuforge_from_email") || "");
 
   const [subjectTemplate, setSubjectTemplate] = useState("Your Document from DocuForge: [Business Name]");
@@ -29,7 +34,6 @@ export default function EmailDispatchModal({
     localStorage.setItem("docuforge_smtp_host", smtpHost);
     localStorage.setItem("docuforge_smtp_port", smtpPort);
     localStorage.setItem("docuforge_smtp_user", smtpUser);
-    localStorage.setItem("docuforge_smtp_pass", smtpPass);
     localStorage.setItem("docuforge_from_email", fromEmail);
   };
 
@@ -190,8 +194,10 @@ export default function EmailDispatchModal({
                   value={smtpPass}
                   onChange={(e) => setSmtpPass(e.target.value)}
                   placeholder="••••••••••••"
+                  autoComplete="off"
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-200 focus:border-[#00CED1] outline-none"
                 />
+                <p className="mt-1 text-[11px] text-slate-500">Not saved. You enter it again each session.</p>
               </div>
             </div>
           </div>

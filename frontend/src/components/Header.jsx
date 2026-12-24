@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  FileText, Sun, Moon, FolderOpen, Sparkles, HelpCircle, FolderGit2,
+  FileText, Sun, Moon, Clapperboard, FolderOpen, Sparkles, HelpCircle, FolderGit2,
   PenTool, ScanSearch, Wrench, ChevronDown, Compass, BookOpen,
 } from 'lucide-react';
 
@@ -137,6 +137,7 @@ export default function Header({
 
           {/* Help & learning */}
           <Menu label="Help" icon={HelpCircle} tourId="help">
+            <MenuItem icon={Clapperboard} title="How it works" hint="A short scroll-through of one template becoming a batch" onClick={() => { window.location.href = 'story.html'; }} />
             <MenuItem icon={Compass} title="Take the tour" hint="A short walkthrough of how DocuForge works" onClick={onStartTour} />
             <MenuItem icon={BookOpen} title="About & FAQ" hint="How the engine, detector and privacy work" onClick={onOpenAbout} />
           </Menu>

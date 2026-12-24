@@ -41,5 +41,6 @@ export default defineConfig({
   build: {
     outDir: '../backend/static',
     emptyOutDir: true,
+    rollupOptions: { input: { main: 'index.html', story: 'story.html' } },
   },
 })
