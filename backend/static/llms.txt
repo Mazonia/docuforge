@@ -1,0 +1,33 @@
+# DocuForge Studio
+
+> DocuForge Studio fills Word (.docx) and PDF templates for one recipient or hundreds while keeping the original layout, and includes an on-device AI writing detector and humanizer. It runs in the browser; documents and text stay on the user's device.
+
+Website: https://mazonia.github.io/docuforge/
+
+## Features
+
+- Upload a .docx or .pdf, either a blank letterhead or a full document. Fields such as [Client Name] become fill-in boxes
+- Type into the letterhead and the text takes on the template's own font, size and spacing; logos, headers and footers stay put
+- Drag references, serial numbers and dates to the exact spot on the printed page
+- Fill fields from a form, or from a spreadsheet or CSV to make a batch of personalised documents in one ZIP
+- Live preview and a page view, so a two-page layout stays on two pages
+- Turn any highlighted phrase in the preview into a reusable field
+- AI writing detector that shows which passages look machine-written, with measured error rates
+- Humanizer that rewrites stock phrasing into plainer prose and explains every change
+- Runs on your device: documents and text are not uploaded
+
+## How it works
+
+1. Drop a template: a blank letterhead or a full document, as .docx or .pdf.
+2. Write and place: type into the letterhead, then drag references, serials and dates to the exact spot. DocuForge suggests a layout automatically.
+3. Export: one document, or a batch from a spreadsheet zipped together, as .docx and PDF.
+
+## Questions
+
+- What is DocuForge Studio? A tool that fills Word and PDF templates for one recipient or hundreds, keeping the original layout, and that checks text for AI writing and rewrites stock phrasing into plainer language.
+- Does DocuForge keep my template's formatting? Yes. Fields are filled in place, so fonts, sizes, colours, spacing, letterheads and margins stay exactly as they were, and a two-page layout stays on two pages.
+- Is my text uploaded when I use the AI detector or humanizer? No. Both run on your device. Nothing you check or rewrite leaves your computer.
+
+## Demo
+
+The site includes a fictional sample contract with 11 bracket placeholders, nested conditional clauses and three pre-filled recipients.
